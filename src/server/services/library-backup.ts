@@ -49,8 +49,36 @@ const BACKUP_VERSION = 1;
 const MAX_BACKUP_ENTRIES = 100_000;
 const MAX_BACKUP_MANIFEST_BYTES = 5 * 1024 * 1024;
 const MAX_BACKUP_FILE_BYTES = 8 * 1024 * 1024 * 1024;
-export const MAX_LIBRARY_BACKUP_ARCHIVE_BYTES = 25 * 1024 * 1024 * 1024;
+const MAX_LIBRARY_BACKUP_ARCHIVE_BYTES = 25 * 1024 * 1024 * 1024;
 const MAX_LIBRARY_BACKUP_EXPANDED_BYTES = 30 * 1024 * 1024 * 1024;
+
+export const checkBackupArchiveSize = (size: number) => {
+  if (size > MAX_LIBRARY_BACKUP_ARCHIVE_BYTES) {
+    throw new AppError(413, "The library backup file is too large.");
+  }
+};
+
+// Use identical accounting on both sides of the ZIP boundary. The manifest
+// counts as an entry and contributes to the expanded size just like the EPUBs.
+export class BackupEntryLimits {
+  private count = 0;
+  private expandedBytes = 0;
+
+  add(name: string, size: number) {
+    if (++this.count > MAX_BACKUP_ENTRIES) {
+      throw new AppError(400, "The backup contains too many files.");
+    }
+    const maximum = name === "manifest.json" ? MAX_BACKUP_MANIFEST_BYTES : MAX_BACKUP_FILE_BYTES;
+    if (size > maximum) {
+      throw new AppError(400, `The backup file “${name}” is too large.`);
+    }
+    this.expandedBytes += size;
+    if (this.expandedBytes > MAX_LIBRARY_BACKUP_EXPANDED_BYTES) {
+      throw new AppError(400, "The expanded backup is too large.");
+    }
+    return maximum;
+  }
+}
 
 const backupFileSchema = z.object({
   path: z.string().min(1),
@@ -124,10 +152,15 @@ const hashFile = async (filePath: string): Promise<Omit<BackupFile, "path">> => 
 };
 
 const writeZip = async (zipPath: string, root: string, manifest: BackupManifest) => {
+  const limits = new BackupEntryLimits();
+  for (const file of manifest.files) limits.add(file.path, file.size);
+  const manifestBytes = Buffer.from(JSON.stringify(manifest));
+  limits.add("manifest.json", manifestBytes.length);
+
   const archive = new ZipFile();
   const output = createWriteStream(zipPath, { flags: "wx" });
   const completed = pipeline(archive.outputStream, output);
-  archive.addBuffer(Buffer.from(JSON.stringify(manifest, null, 2)), "manifest.json", {
+  archive.addBuffer(manifestBytes, "manifest.json", {
     mtime: new Date(manifest.createdAt),
   });
   for (const file of manifest.files) {
@@ -135,6 +168,7 @@ const writeZip = async (zipPath: string, root: string, manifest: BackupManifest)
   }
   archive.end();
   await completed;
+  checkBackupArchiveSize(output.bytesWritten);
 };
 
 export const createLibraryBackup = async (): Promise<PreparedBackup> => {
@@ -251,27 +285,14 @@ const extractBackup = async (archivePath: string, targetRoot: string) => {
   }
 
   const files = new Map<string, ExtractedFile>();
-  let entryCount = 0;
-  let expandedBytes = 0;
+  const limits = new BackupEntryLimits();
   try {
     for await (const entry of archive.eachEntry()) {
-      entryCount += 1;
-      if (entryCount > MAX_BACKUP_ENTRIES) {
-        throw new AppError(400, "The backup contains too many files.");
-      }
+      const maximumFileBytes = limits.add(entry.fileName, entry.uncompressedSize);
       if (entry.fileName.endsWith("/")) continue;
       const archiveFilePath = safeArchivePath(entry.fileName);
       if (files.has(archiveFilePath)) {
         throw new AppError(400, "The backup contains duplicate file paths.");
-      }
-      const maximumFileBytes =
-        archiveFilePath === "manifest.json" ? MAX_BACKUP_MANIFEST_BYTES : MAX_BACKUP_FILE_BYTES;
-      if (entry.uncompressedSize > maximumFileBytes) {
-        throw new AppError(400, `The backup file “${archiveFilePath}” is too large.`);
-      }
-      expandedBytes += entry.uncompressedSize;
-      if (expandedBytes > MAX_LIBRARY_BACKUP_EXPANDED_BYTES) {
-        throw new AppError(400, "The expanded backup is too large.");
       }
 
       const diskPath = path.join(targetRoot, ...archiveFilePath.split("/"));
@@ -495,8 +516,10 @@ export const storeLibraryBackupUpload = async (source: Readable) => {
   const meter = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       size += chunk.length;
-      if (size > MAX_LIBRARY_BACKUP_ARCHIVE_BYTES) {
-        callback(new AppError(413, "The library backup file is too large."));
+      try {
+        checkBackupArchiveSize(size);
+      } catch (error) {
+        callback(error as Error);
         return;
       }
       callback(null, chunk);
