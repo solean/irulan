@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import JSZip from "jszip";
 
-import { extractEpubMetadata, prepareEpubReader, readEpubReaderAsset } from "./epub";
+import { extractEpubMetadata, extractEpubReaderTextSections, prepareEpubReader, readEpubReaderAsset } from "./epub";
 
 // This file builds its own fixture directories; `src/test/setup.ts`, run before this
 // file's imports, keeps the app's own storage root in a temp directory.
@@ -508,6 +508,47 @@ describe("prepareEpubReader", () => {
 
     expect(manifest.sections.map((section) => section.href)).toEqual(["OEBPS/chapter1.xhtml"]);
   });
+
+  test("resolves encoded chapter, navigation and cover references before reading or indexing", async () => {
+    const { epubPath, readerDirectory } = await writeEpub("encoded", {
+      manifest: `
+        <item id="c1" href="Chapter%20%E4%B8%80.xhtml" media-type="application/xhtml+xml"/>
+        <item id="nav" href="Table%20of%20Contents.xhtml" properties="nav" media-type="application/xhtml+xml"/>
+        <item id="cover" href="front%20cover.png" properties="cover-image" media-type="image/png"/>`,
+      entries: {
+        "OEBPS/Chapter 一.xhtml": CHAPTER,
+        "OEBPS/front cover.png": PNG_BYTES,
+        "OEBPS/Table of Contents.xhtml": chapter("Contents",
+          '<nav><ol><li><a href="Chapter%20%E4%B8%80.xhtml#start">Opening</a></li></ol></nav>'),
+      },
+    });
+    const legacy = {
+      title: "Old", author: "Old", language: null,
+      sections: [{ id: "c1", href: "OEBPS/Chapter%20%E4%B8%80.xhtml", label: "Old", url: "old", textLength: 0 }],
+    };
+    mkdirSync(readerDirectory);
+    writeFileSync(path.join(readerDirectory, "manifest.json"), JSON.stringify(legacy));
+    const { sections } = await prepareEpubReader(epubPath, readerDirectory, "encoded");
+    const href = "OEBPS/Chapter 一.xhtml";
+    expect(sections[0]).toMatchObject({
+      href, label: "Opening", url: "/api/books/encoded/read/OEBPS/Chapter%20%E4%B8%80.xhtml",
+    });
+    expect(await readEpubReaderAsset(epubPath, href)).toEqual(Buffer.from(CHAPTER));
+    expect(await extractEpubReaderTextSections(epubPath)).toMatchObject([{ href, text: "Hello" }]);
+    expect((await extractEpubMetadata(epubPath)).coverBuffer).toEqual(PNG_BYTES);
+  });
+
+  test.each(["100%.xhtml", "literal%20name.xhtml", "literal%2520name.xhtml"])(
+    "keeps literal percent signs in %s and never decodes an entry twice",
+    async (href) => {
+      const name = href.replace("%25", "%");
+      const { epubPath } = await writeEpub("literal-percent", {
+        manifest: `<item id="c1" href="${href}" media-type="application/xhtml+xml"/>`,
+        entries: { [`OEBPS/${name}`]: CHAPTER },
+      });
+      expect(await extractEpubReaderTextSections(epubPath)).toMatchObject([{ href: `OEBPS/${name}` }]);
+    },
+  );
 
   test("percent-encodes each path segment of a section URL but not its href", async () => {
     const { epubPath, readerDirectory } = await writeEpub("encoded-href", {
