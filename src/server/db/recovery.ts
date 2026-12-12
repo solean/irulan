@@ -74,6 +74,11 @@ const assertReadable = (database: Database.Database, label: string) => {
 };
 
 const openVerified = (databasePath: string, label: string) => {
+  // SQLite treats a zero-byte file as a fresh database. Opening it in WAL
+  // mode would initialize it and let the next snapshot erase a good backup.
+  if (statSync(databasePath).size === 0) {
+    throw new CorruptDatabaseError(`${label} is empty.`);
+  }
   const database = new Database(databasePath, { fileMustExist: true });
 
   try {

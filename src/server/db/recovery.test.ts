@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -133,6 +134,34 @@ describe("opening the database", () => {
 });
 
 describe("recovering from the backup", () => {
+  test("recovers a zero-byte primary before the next backup refresh", async () => {
+    seedFile(backupPath(), ["recoverable"]);
+    writeFileSync(databasePath, "");
+    const opened = openDatabaseWithRecovery(databasePath);
+    try {
+      expect(opened.recovery?.reason).toBe("primary-corrupt");
+      expect(entriesIn(opened.database)).toEqual(["recoverable"]);
+      await refreshDatabaseBackup(opened.database, databasePath);
+    } finally {
+      opened.database.close();
+    }
+    expect(readEntries(backupPath())).toEqual(["recoverable"]);
+  });
+
+  test("refuses to initialize an empty primary without a recovery copy", () => {
+    writeFileSync(databasePath, "");
+    expect(() => openDatabaseWithRecovery(databasePath)).toThrow("Primary database is empty");
+    expect(readFileSync(databasePath)).toHaveLength(0);
+  });
+
+  test("never promotes an empty backup over a damaged primary", () => {
+    writeFileSync(databasePath, "damaged");
+    writeFileSync(backupPath(), "");
+    expect(() => openDatabaseWithRecovery(databasePath)).toThrow("Database backup is empty");
+    expect(readFileSync(databasePath, "utf8")).toBe("damaged");
+    expect(readFileSync(backupPath())).toHaveLength(0);
+  });
+
   test("recovers a corrupt primary and reports it as corrupt", () => {
     seedFile(backupPath(), ["recoverable"]);
     writeFileSync(databasePath, "not a sqlite database");
