@@ -581,6 +581,11 @@ const importBookFileUnlocked = async (
   } catch (error) {
     if (!committed) {
       await rm(targetDir, { recursive: true, force: true });
+      // A bad EPUB is a result for this file. Missing target shelves and
+      // storage failures still abort the request.
+      if (error instanceof AppError && error.status === 400) {
+        return { status: "failed", message: `${sourceFilename}: ${error.message}` };
+      }
     }
     if (error instanceof AppError) {
       throw error;
