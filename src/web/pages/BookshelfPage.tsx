@@ -86,6 +86,7 @@ import {
   INVALID_IMPORT_FILES_MESSAGE,
 } from "../lib/file-import";
 import { numberFormatter } from "../lib/format";
+import { deliveryAcceptedToast } from "../lib/status";
 import { getReaderSearch, openReaderWindow } from "../lib/navigation";
 import {
   getStoredBookshelfDensity,
@@ -464,14 +465,9 @@ export const BookshelfPage = () => {
     setError(null);
 
     try {
-      await api.sendBook(bookPendingSend.id, undefined, activeBookshelf.id);
+      const delivery = await api.sendBook(bookPendingSend.id, undefined, activeBookshelf.id);
       setBookPendingSend(null);
-      toast({
-        title: "Email accepted",
-        description:
-          "Amazon may still reject it if the sender is not approved.",
-        variant: "success",
-      });
+      toast(deliveryAcceptedToast(delivery));
     } catch (requestError) {
       const message = requestError instanceof Error ? requestError.message : "Send failed.";
       setSendError(message);

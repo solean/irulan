@@ -86,17 +86,20 @@ export const sendBookToKindle = async (
   const createdAt = new Date();
   const deliveryId = randomUUID();
 
-  db.insert(deliveries)
-    .values({
-      id: deliveryId,
-      bookId,
-      bookshelfId: deliveryTarget.bookshelfId,
-      recipientEmail: deliveryTarget.recipient,
-      status: "pending",
-      createdAt,
-    })
-    .run();
+  const pending: DeliveryRow = {
+    id: deliveryId,
+    bookId,
+    bookshelfId: deliveryTarget.bookshelfId,
+    recipientEmail: deliveryTarget.recipient,
+    status: "pending",
+    createdAt,
+    sentAt: null,
+    smtpMessageId: null,
+    errorMessage: null,
+  };
+  db.insert(deliveries).values(pending).run();
 
+  let smtpMessageId: string;
   try {
     const smtp = getSmtpSettings();
     const transporter = requireTransport();
@@ -118,17 +121,7 @@ export const sendBookToKindle = async (
       ],
     });
 
-    const sentAt = new Date();
-
-    db.update(deliveries)
-      .set({
-        status: "sent",
-        sentAt,
-        smtpMessageId: result.messageId,
-        errorMessage: null,
-      })
-      .where(eq(deliveries.id, deliveryId))
-      .run();
+    smtpMessageId = result.messageId;
   } catch (error) {
     db.update(deliveries)
       .set({
@@ -144,12 +137,23 @@ export const sendBookToKindle = async (
     );
   }
 
-  const delivery = db.select().from(deliveries).where(eq(deliveries.id, deliveryId)).get();
-  if (!delivery) {
-    throw new AppError(500, "The delivery completed but the record could not be loaded.");
+  // SMTP has accepted the attachment. Only the history write is safe to retry.
+  const receipt = { status: "sent" as const, sentAt: new Date(), smtpMessageId };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const saved = db.update(deliveries)
+        .set(receipt)
+        .where(eq(deliveries.id, deliveryId))
+        .returning()
+        .get();
+      if (saved) return serializeDelivery(saved);
+      // The book or delivery was removed while SMTP was in flight.
+      break;
+    } catch (error) {
+      if (attempt === 1) console.warn("Could not save accepted Kindle delivery.", error);
+    }
   }
-
-  return serializeDelivery(delivery);
+  return { ...serializeDelivery({ ...pending, ...receipt }), historySaved: false };
 };
 
 export const sendTestEmail = async (recipientEmail: string) => {

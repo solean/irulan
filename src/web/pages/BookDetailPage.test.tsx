@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "../lib/api";
 import { BookDetailPage } from "./BookDetailPage";
 
-vi.mock("../hooks/use-toast", () => ({ useToast: () => vi.fn() }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("../hooks/use-toast", () => ({ useToast: () => toast }));
 vi.mock("../lib/api", () => {
   const a = { id: "a", name: "First", kindleEmail: "first@example.com" };
   const b = { id: "b", name: "Second", kindleEmail: "second@example.com" };
@@ -65,6 +66,20 @@ const moveTo = async (id: string) => {
   await click(".inline-actions button");
 };
 const send = ".send-card-actions button";
+
+test("shows SMTP acceptance with a warning if history could not be updated", async () => {
+  const now = new Date().toISOString();
+  vi.mocked(api.sendBook).mockResolvedValueOnce({
+    id: "receipt", status: "sent", historySaved: false, bookshelfId: "a",
+    smtpMessageId: "accepted-id", recipientEmail: "first@example.com",
+    createdAt: now, sentAt: now, errorMessage: null,
+  });
+  await click(send);
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({
+    title: "Email accepted", variant: "warning", description: expect.stringContaining("No need to resend"),
+  }));
+  expect(find(".history-row-sent").textContent).toContain("could not be saved");
+});
 
 test("uses the newly saved shelf for both the displayed address and delivery", async () => {
   expect(find(".send-recipient-email").textContent).toBe("first@example.com");
