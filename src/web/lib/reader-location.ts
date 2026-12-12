@@ -343,11 +343,11 @@ export const serializeReaderTextRange = (
   return createReaderTextRange(sectionHref, map.text, offset, endOffset);
 };
 
-/** Resolve a stored text quote to the current rendered DOM, or fail without guessing. */
-export const resolveReaderTextRange = (root: Element, stored: ReaderTextRange): Range | null => {
-  if (!isReaderTextRange(stored)) return null;
-
-  const map = buildReaderTextMap(root);
+const resolveReaderTextRangeFromMap = (
+  root: Element,
+  map: ReaderTextMap,
+  stored: ReaderTextRange,
+): Range | null => {
   const offset =
     map.text.slice(stored.offset, stored.endOffset) === stored.exact
       ? stored.offset
@@ -372,6 +372,20 @@ export const resolveReaderTextRange = (root: Element, stored: ReaderTextRange): 
     return null;
   }
 };
+
+/** Share a lazy text map for one synchronous batch. Its nodes belong to this render only. */
+export const createReaderTextRangeResolver = (root: Element) => {
+  let map: ReaderTextMap | undefined;
+  return (stored: ReaderTextRange): Range | null => {
+    if (!isReaderTextRange(stored)) return null;
+    map ??= buildReaderTextMap(root);
+    return resolveReaderTextRangeFromMap(root, map, stored);
+  };
+};
+
+/** Resolve a single stored quote against the current rendered DOM. */
+export const resolveReaderTextRange = (root: Element, stored: ReaderTextRange): Range | null =>
+  createReaderTextRangeResolver(root)(stored);
 
 const resolveReaderTextLocationFromMap = (
   root: Element,

@@ -31,7 +31,7 @@ import { useDismissOnOutsidePress } from "../hooks/use-dismiss-on-outside-press"
 import { OVERLAY_EXIT_MS, usePresence } from "../hooks/use-presence";
 import { api } from "../lib/api";
 import {
-  resolveReaderTextRange,
+  createReaderTextRangeResolver,
   serializeReaderTextRange,
 } from "../lib/reader-location";
 import { ConfirmModal } from "./modals";
@@ -128,6 +128,7 @@ export const ReaderAnnotations = ({
     const root = readerRootRef.current;
     if (!root || !sectionHref) return;
 
+    const resolveRange = createReaderTextRangeResolver(root);
     for (const color of READER_ANNOTATION_COLORS) {
       const ranges = annotations
         .filter(
@@ -136,7 +137,7 @@ export const ReaderAnnotations = ({
             annotation.color === color &&
             annotation.range.sectionHref === sectionHref,
         )
-        .map((annotation) => resolveReaderTextRange(root, annotation.range))
+        .map((annotation) => resolveRange(annotation.range))
         .filter((range): range is Range => range !== null);
       if (ranges.length > 0) {
         CSS.highlights.set(highlightName(color), new Highlight(...ranges));
