@@ -11,6 +11,7 @@ import { appConfig } from "../config";
 import * as client from "../db/client";
 import * as schema from "../db/schema";
 import { deleteBook } from "./books";
+import { deleteBookshelf, replaceBookBookshelves } from "./bookshelves";
 import { bookDirectory } from "../lib/storage";
 
 await client.initializeDatabase();
@@ -61,6 +62,8 @@ beforeEach(() => {
 
   client.db.run(sql.raw("DROP TRIGGER IF EXISTS block_book_deletes;"));
   client.db.run(sql.raw("DROP TRIGGER IF EXISTS block_delivery_inserts;"));
+  client.db.run(sql.raw("DROP TRIGGER IF EXISTS block_shelf_delete;"));
+  client.db.run(sql.raw("DROP TRIGGER IF EXISTS block_membership_insert;"));
   client.db.delete(schema.deliveries).run();
   client.db.delete(schema.readerAnnotations).run();
   client.db.delete(schema.readerBookmarks).run();
@@ -173,6 +176,41 @@ beforeEach(() => {
 
 afterAll(() => {
   rmSync(appConfig.storageDir, { force: true, recursive: true });
+});
+
+describe("bookshelf transactions", () => {
+  test("keeps the previous memberships if replacement fails", () => {
+    const before = client.db.select().from(schema.bookShelves).all();
+    client.db.run(sql.raw(`
+      CREATE TRIGGER block_membership_insert BEFORE INSERT ON book_shelves
+      BEGIN SELECT RAISE(ABORT, 'membership blocked'); END;
+    `));
+
+    expect(() => replaceBookBookshelves(BOOK_ID, [SHELF_IDS[1]])).toThrow("membership blocked");
+    expect(client.db.select().from(schema.bookShelves).all()).toEqual(before);
+    expect(persistedShelfCount()).toBe(SHELF_IDS.length);
+  });
+
+  test("keeps memberships and delivery history linked if shelf deletion fails", () => {
+    client.db.run(sql.raw(`
+      CREATE TRIGGER block_shelf_delete BEFORE DELETE ON bookshelves
+      BEGIN SELECT RAISE(ABORT, 'shelf delete blocked'); END;
+    `));
+
+    expect(() => deleteBookshelf(SHELF_IDS[0])).toThrow("shelf delete blocked");
+    expect(client.db.select().from(schema.bookshelves).all()).toHaveLength(SHELF_IDS.length);
+    expect(persistedShelfCount()).toBe(SHELF_IDS.length);
+    expect(client.db.select().from(schema.deliveries).get()?.bookshelfId).toBe(SHELF_IDS[0]);
+  });
+
+  test("commits membership changes and detaches delivery history on success", () => {
+    replaceBookBookshelves(BOOK_ID, [SHELF_IDS[0]]);
+    expect(persistedShelfCount()).toBe(1);
+    deleteBookshelf(SHELF_IDS[0]);
+    expect(persistedShelfCount()).toBe(0);
+    expect(client.db.select().from(schema.deliveries).get()?.bookshelfId).toBeNull();
+    expect(() => deleteBookshelf(SHELF_IDS[1])).toThrow("Keep at least one bookshelf");
+  });
 });
 
 describe("deleteBook", () => {
