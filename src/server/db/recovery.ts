@@ -48,6 +48,15 @@ const configureConnection = (database: Database.Database) => {
   database.pragma("foreign_keys = ON");
 };
 
+class CorruptDatabaseError extends Error {}
+
+const isCorruption = (error: unknown) =>
+  error instanceof CorruptDatabaseError ||
+  (error instanceof Database.SqliteError &&
+    (error.code === "SQLITE_NOTADB" ||
+      error.code === "SQLITE_CORRUPT" ||
+      error.code.startsWith("SQLITE_CORRUPT_")));
+
 /**
  * `quick_check` costs ~20 ms on a 40 MB library where a full `integrity_check`
  * costs over two seconds, and it already catches the damage that matters at
@@ -60,7 +69,7 @@ const assertReadable = (database: Database.Database, label: string) => {
 
   if (status !== "ok") {
     const details = rows.map((row) => row.quick_check).join("; ");
-    throw new Error(`${label} failed its SQLite quick check: ${details || "no detail reported"}.`);
+    throw new CorruptDatabaseError(`${label} failed its SQLite quick check: ${details || "no detail reported"}.`);
   }
 };
 
@@ -73,7 +82,7 @@ const openVerified = (databasePath: string, label: string) => {
     return database;
   } catch (error) {
     database.close();
-    throw new Error(`${label} cannot be used: ${errorMessage(error)}`, { cause: error });
+    throw error;
   }
 };
 
@@ -125,10 +134,18 @@ export const openDatabaseWithRecovery = (databasePath: string): OpenDatabaseResu
   rmSync(temporaryPathFor(databasePath), { force: true });
   rmSync(temporaryPathFor(backupPath), { force: true });
 
-  if (existsSync(databasePath)) {
+  // A failed stat (e.g. permission denied) must never look like a missing file.
+  if (statSync(databasePath, { throwIfNoEntry: false })) {
     try {
       return { database: openVerified(databasePath, "Primary database"), recovery: null };
     } catch (primaryError) {
+      // Lock contention and I/O errors can affect a healthy catalog. Replacing
+      // it would discard commits made since the last backup.
+      if (!isCorruption(primaryError)) {
+        throw new Error(`Could not open the primary database: ${errorMessage(primaryError)}`, {
+          cause: primaryError,
+        });
+      }
       if (!existsSync(backupPath)) {
         throw new Error(
           `The primary database is invalid and no backup is available: ${errorMessage(primaryError)}`,
