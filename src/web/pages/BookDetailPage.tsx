@@ -78,7 +78,8 @@ export const BookDetailPage = () => {
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
   const [bookshelves, setBookshelves] = useState<BookshelfSummary[]>([]);
   const [bookShelfIdsDraft, setBookShelfIdsDraft] = useState<string[]>([]);
-  const [recipientEmail, setRecipientEmail] = useState("");
+  // Only a deliberate edit should outlive a change of shelf.
+  const [recipientOverride, setRecipientOverride] = useState<string | null>(null);
   const [editingRecipient, setEditingRecipient] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -121,20 +122,11 @@ export const BookDetailPage = () => {
         api.listBookshelves(),
       ]);
 
-      const requestedShelfId = searchParams.get("shelf");
-      const defaultBookshelf =
-        nextBook.bookshelves.find((bookshelf) => bookshelf.id === requestedShelfId) ??
-        nextBook.bookshelves[0] ??
-        null;
-
       setBook(nextBook);
       setDeliveries(nextDeliveries);
       setSettings(nextSettings);
       setBookshelves(shelfList.bookshelves);
       setBookShelfIdsDraft(nextBook.bookshelves.map((bookshelf) => bookshelf.id));
-      const defaultEmail = defaultBookshelf?.kindleEmail ?? "";
-      setRecipientEmail(defaultEmail);
-      setEditingRecipient(defaultEmail.length === 0);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not load the book.");
     } finally {
@@ -148,7 +140,7 @@ export const BookDetailPage = () => {
     setSettings(null);
     setBookshelves([]);
     setBookShelfIdsDraft([]);
-    setRecipientEmail("");
+    setRecipientOverride(null);
     setEditingRecipient(false);
     setSavingBookShelves(false);
     setSavingMetadata(false);
@@ -178,20 +170,26 @@ export const BookDetailPage = () => {
     return () => observer.disconnect();
   }, [book?.id]);
 
+  const requestedShelfId = searchParams.get("shelf");
+  const activeBookBookshelf =
+    book?.bookshelves.find((bookshelf) => bookshelf.id === requestedShelfId) ??
+    book?.bookshelves[0] ??
+    null;
+  const defaultEmail = activeBookBookshelf?.kindleEmail?.trim() ?? "";
+  const recipientEmail = recipientOverride ?? defaultEmail;
+  const trimmedRecipient = recipientEmail.trim();
+  const smtpReady = Boolean(settings?.smtp.configured);
+  const sendDisabled = sending || savingBookShelves || !smtpReady || !trimmedRecipient;
+
   const onSend = async (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
-    if (sending || !recipientEmail.trim() || !book) return;
+    if (sendDisabled || !book) return;
 
     setSending(true);
     setError(null);
 
     try {
-      const requestedShelfId = searchParams.get("shelf");
-      const deliveryBookshelf =
-        book.bookshelves.find((bookshelf) => bookshelf.id === requestedShelfId) ??
-        book.bookshelves[0] ??
-        null;
-      const delivery = await api.sendBook(bookId, recipientEmail, deliveryBookshelf?.id ?? null);
+      const delivery = await api.sendBook(book.id, trimmedRecipient, activeBookBookshelf?.id ?? null);
       setDeliveries((current) => [delivery, ...current]);
       setJustSentDeliveryId(delivery.id);
       setShowSent(true);
@@ -290,9 +288,9 @@ export const BookDetailPage = () => {
 
     try {
       const updatedBook = await api.saveBookBookshelves(book.id, bookShelfIdsDraft);
-      const { bookshelves: nextBookshelves } = await api.listBookshelves();
       setBook(updatedBook);
       setBookShelfIdsDraft(updatedBook.bookshelves.map((bookshelf) => bookshelf.id));
+      const { bookshelves: nextBookshelves } = await api.listBookshelves();
       setBookshelves(nextBookshelves);
       toast({
         title: "Bookshelves updated",
@@ -373,16 +371,8 @@ export const BookDetailPage = () => {
     );
   }
 
-  const requestedShelfId = searchParams.get("shelf");
-  const activeBookBookshelf =
-    book.bookshelves.find((bookshelf) => bookshelf.id === requestedShelfId) ??
-    book.bookshelves[0] ??
-    null;
   const navigationBookshelfId = requestedShelfId ?? activeBookBookshelf?.id ?? null;
   const backHref = getBookshelfHref(navigationBookshelfId);
-  const smtpReady = Boolean(settings?.smtp.configured);
-  const defaultEmail = activeBookBookshelf?.kindleEmail?.trim() ?? "";
-  const trimmedRecipient = recipientEmail.trim();
   const hasDefaultEmail = defaultEmail.length > 0;
   const recipientMatchesDefault =
     hasDefaultEmail && trimmedRecipient === defaultEmail;
@@ -393,13 +383,12 @@ export const BookDetailPage = () => {
     deliveries.find((delivery) => delivery.status === "sent") ?? null;
   const lastSentAt =
     lastSuccessfulDelivery?.sentAt ?? lastSuccessfulDelivery?.createdAt ?? null;
-  const sendDisabled = sending || !smtpReady || trimmedRecipient.length === 0;
   const canShowBookFile = Boolean(
     typeof window !== "undefined" && window.irulan?.showBookFile,
   );
 
   const stickyBarVisible = showStickyBar;
-  const showRecipientForm = editingRecipient || trimmedRecipient.length === 0;
+  const showRecipientForm = editingRecipient || !trimmedRecipient;
 
   return (
     <>
@@ -560,32 +549,26 @@ export const BookDetailPage = () => {
                   autoComplete="email"
                   id="recipient-email"
                   name="recipient_email"
-                  onChange={(event) => setRecipientEmail(event.currentTarget.value)}
+                  onChange={(event) => {
+                    setEditingRecipient(true);
+                    setRecipientOverride(event.currentTarget.value);
+                  }}
                   placeholder="yourname@kindle.com"
                   spellCheck={false}
                   type="email"
                   value={recipientEmail}
                 />
-                {hasDefaultEmail && !recipientMatchesDefault ? (
+                {hasDefaultEmail ? (
                   <Button
                     onClick={() => {
-                      setRecipientEmail(defaultEmail);
+                      setRecipientOverride(null);
                       setEditingRecipient(false);
                     }}
                     size="sm"
                     type="button"
                     variant="ghost"
                   >
-                    Use shelf
-                  </Button>
-                ) : hasDefaultEmail ? (
-                  <Button
-                    onClick={() => setEditingRecipient(false)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Cancel
+                    {recipientMatchesDefault ? "Cancel" : "Use shelf"}
                   </Button>
                 ) : null}
               </form>
