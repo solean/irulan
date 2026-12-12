@@ -520,6 +520,20 @@ describe("malformed asset paths (finding 11)", () => {
 });
 
 describe("bounded streaming book imports (finding 17)", () => {
+  test.each(["Café.epub", "夏目漱石.epub"])("preserves the uploaded filename %s", async (name) => {
+    const form = new FormData();
+    form.append("files", new File([await buildImportEpub()], name));
+    const response = await request("/api/books/import", { method: "POST", body: form });
+    expect(response.status).toBe(200);
+    expect(response.json()?.results).toMatchObject([
+      { status: "imported", book: { sourceFilename: name } },
+    ]);
+    const book = client.db.select().from(schema.books).get();
+    expect(book?.sourceFilename).toBe(name);
+    const search = await request(`/api/books/${book?.id}/search?q=searchable`);
+    expect(search.status).toBe(200);
+  });
+
   test("rejects an oversized request before parsing multipart data", async () => {
     const response = await request("/api/books/import", {
       method: "POST",
