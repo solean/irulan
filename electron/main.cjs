@@ -6,6 +6,7 @@ const { app, BrowserWindow, ipcMain, nativeTheme, safeStorage, screen, shell } =
 
 const { isExternallyOpenable, isSameOrigin } = require("./url-policy.cjs");
 const { resolveWindowState, trackWindowState } = require("./window-state.cjs");
+const { startLibrarySession } = require("./library-session.cjs");
 
 /**
  * Hand a URL to the system browser, but only if its scheme is one the reader
@@ -25,7 +26,7 @@ const openExternalUrl = (url) => {
 };
 
 let mainWindow = null;
-let localServer = null;
+let libraryUrl = null;
 // Dedicated reader windows, keyed by book id so a second "pop out" focuses the
 // existing window instead of spawning a duplicate.
 const readerWindows = new Map();
@@ -221,7 +222,7 @@ const buildWindow = (kind = "library") => {
   // navigates with pushState, which does not fire this, and our own loadURL
   // calls do not either — so anything arriving here came from page content.
   window.webContents.on("will-navigate", (event, url) => {
-    if (localServer && isSameOrigin(url, localServer.url)) {
+    if (libraryUrl && isSameOrigin(url, libraryUrl)) {
       return;
     }
 
@@ -232,14 +233,14 @@ const buildWindow = (kind = "library") => {
   return window;
 };
 
-const createMainWindow = async () => {
-  localServer = await startLocalServer();
+const createMainWindow = async (url) => {
+  libraryUrl = url;
   mainWindow = buildWindow();
-  await mainWindow.loadURL(localServer.url);
+  await mainWindow.loadURL(url);
 };
 
 const openReaderWindow = (bookId, search) => {
-  if (!localServer) return;
+  if (!libraryUrl) return;
 
   const normalizedId = String(bookId ?? "").trim();
   if (!normalizedId) return;
@@ -253,7 +254,7 @@ const openReaderWindow = (bookId, search) => {
 
   const params = new URLSearchParams(typeof search === "string" ? search : "");
   params.set("popout", "1");
-  const url = `${localServer.url}/books/${encodeURIComponent(normalizedId)}/read?${params.toString()}`;
+  const url = `${libraryUrl}/books/${encodeURIComponent(normalizedId)}/read?${params.toString()}`;
 
   const readerWindow = buildWindow("reader");
   if (process.platform === "darwin") {
@@ -383,12 +384,11 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = loadThemePreference();
   nativeTheme.on("updated", repaintWindowBackgrounds);
 
-  await createMainWindow();
-
-  app.on("activate", async () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      await createMainWindow();
-    }
+  await startLibrarySession({
+    app,
+    startServer: startLocalServer,
+    hasWindows: () => BrowserWindow.getAllWindows().length > 0,
+    openLibrary: createMainWindow,
   });
 });
 
@@ -396,18 +396,4 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
     app.quit();
   }
-});
-
-app.on("before-quit", async (event) => {
-  if (!localServer) {
-    return;
-  }
-
-  event.preventDefault();
-  const server = localServer;
-  localServer = null;
-  await server.close().catch((error) => {
-    console.error("Failed to stop Irulan server cleanly.", error);
-  });
-  app.quit();
 });
