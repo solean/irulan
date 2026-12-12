@@ -109,6 +109,8 @@ const parseStagedBookFiles = async (request: Request) => {
   try {
     multipart = busboy({
       headers: Object.fromEntries(request.headers),
+      // Browsers send FormData filenames as UTF-8 without a charset parameter.
+      defParamCharset: "utf8",
       limits: {
         fileSize: MAX_EPUB_FILE_BYTES,
         files: MAX_IMPORT_FILES,
