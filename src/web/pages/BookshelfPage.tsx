@@ -515,31 +515,26 @@ export const BookshelfPage = () => {
     setError(null);
 
     const results: ImportResult[] = [];
-    let summarized = false;
     try {
       for (let index = 0; index < files.length; index += IMPORT_BATCH_SIZE) {
         const batch = files.slice(index, index + IMPORT_BATCH_SIZE);
         results.push(...(await api.importBooks(batch, bookshelfIds)));
       }
-
-      toast(getImportSummaryToast(results));
-      summarized = true;
-      const importedIds = results.flatMap((result) =>
-        result.status === "imported" ? [result.book.id] : [],
-      );
-      // Before the refresh, so the new cards mount already marked.
-      if (importedIds.length > 0) setRevealBookIds(new Set(importedIds));
-      await loadBooks();
-      await loadBookshelves();
     } catch (requestError) {
-      // A later batch failed: still report what the earlier ones did.
-      if (!summarized && results.length > 0) toast(getImportSummaryToast(results));
       toast({
         title: "Import failed",
         description: requestError instanceof Error ? requestError.message : "Import failed.",
         variant: "error",
       });
     } finally {
+      if (results.length > 0) toast(getImportSummaryToast(results));
+      const importedIds = results.flatMap((result) =>
+        result.status === "imported" ? [result.book.id] : [],
+      );
+      if (importedIds.length > 0) setRevealBookIds(new Set(importedIds));
+      // A failed request may still have committed earlier books.
+      await loadBooks();
+      await loadBookshelves();
       setUploading(false);
     }
   });

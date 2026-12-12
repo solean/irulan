@@ -48,7 +48,7 @@ const json = (payload: unknown): RequestInit => ({
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(payload),
 });
-const buildImportEpub = async () => {
+const buildImportEpub = async (title = "Concurrent Book") => {
   const zip = new JSZip();
   zip.file("mimetype", "application/epub+zip");
   zip.file(
@@ -65,7 +65,7 @@ const buildImportEpub = async () => {
     `<?xml version="1.0"?>
 <package xmlns="http://www.idpf.org/2007/opf">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:title>Concurrent Book</dc:title>
+    <dc:title>${title}</dc:title>
     <dc:creator>Test Author</dc:creator>
   </metadata>
   <manifest>
@@ -533,6 +533,32 @@ describe("bounded streaming book imports (finding 17)", () => {
     expect(response.status).toBe(413);
     expect(response.contentType).toContain("application/json");
     expect(response.json()).toEqual({ error: "The import request is too large." });
+  });
+
+  test("reports a broken EPUB and lists both valid books from the same batch", async () => {
+    const form = new FormData();
+    form.append("files", new File([await buildImportEpub("First")], "first.epub"));
+    form.append("files", new File(["unreadable"], "broken.epub"));
+    form.append("files", new File([await buildImportEpub("Last")], "last.epub"));
+    const response = await request("/api/books/import?bookshelfId=shelf-1", {
+      method: "POST", body: form,
+    });
+    expect(response.status).toBe(200);
+    expect(response.json()?.results).toMatchObject([
+      { status: "imported", book: { title: "First" } },
+      { status: "failed", message: expect.stringContaining("broken.epub") },
+      { status: "imported", book: { title: "Last" } },
+    ]);
+    const listing = await request("/api/books?bookshelfId=shelf-1&sort=title&direction=asc");
+    expect(listing.json()).toMatchObject({
+      total: 2, books: [{ title: "First" }, { title: "Last" }],
+    });
+    const shelves = await request("/api/bookshelves");
+    expect(shelves.json()).toMatchObject({ libraryBookCount: 2, bookshelves: [{ bookCount: 2 }] });
+    for (const book of client.db.select().from(schema.books).all()) {
+      const search = await request(`/api/books/${book.id}/search?q=searchable`);
+      expect(search.json()?.total).toBe(1);
+    }
   });
 
   test("returns a duplicate result when identical imports overlap", async () => {
