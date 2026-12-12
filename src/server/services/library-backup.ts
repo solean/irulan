@@ -390,9 +390,9 @@ const validateAndRebaseDatabase = (
 
     const rows = database
       .prepare(
-        "SELECT id, file_hash AS fileHash, file_size_bytes AS fileSizeBytes FROM books ORDER BY id",
+        "SELECT id, file_hash AS fileHash, file_size_bytes AS fileSizeBytes, cover_path AS coverPath FROM books ORDER BY id",
       )
-      .all() as { id: string; fileHash: string; fileSizeBytes: number }[];
+      .all() as { id: string; fileHash: string; fileSizeBytes: number; coverPath: string | null }[];
     const manifestById = new Map(manifest.books.map((book) => [book.id, book]));
     if (rows.length !== manifest.books.length) throw new Error("The book manifest does not match the database.");
 
@@ -401,6 +401,17 @@ const validateAndRebaseDatabase = (
       for (const row of rows) {
         const book = manifestById.get(row.id);
         if (!book) throw new Error("The book manifest does not match the database.");
+        // Restore moves the entire books tree without renaming individual files.
+        // Only the root directory may change when moving between libraries.
+        const directory = path.posix.join("books", row.id);
+        const coverName = row.coverPath ? path.posix.basename(row.coverPath) : null;
+        if (
+          book.originalPath !== path.posix.join(directory, "original.epub") ||
+          book.coverPath !== (coverName ? path.posix.join(directory, coverName) : null) ||
+          book.coverPath === book.originalPath
+        ) {
+          throw new Error("A book file is in the wrong location.");
+        }
         const original = extractedFiles.get(book.originalPath);
         if (
           !original ||
@@ -411,9 +422,7 @@ const validateAndRebaseDatabase = (
         }
         updatePaths.run(
           path.join(bookDirectory(row.id), "original.epub"),
-          book.coverPath
-            ? path.join(bookDirectory(row.id), path.posix.basename(book.coverPath))
-            : null,
+          coverName ? path.join(bookDirectory(row.id), coverName) : null,
           row.id,
         );
       }

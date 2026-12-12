@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import JSZip from "jszip";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { app } from "../app";
@@ -172,6 +173,34 @@ describe("complete library backup and restore", () => {
     const snippet = search.results[0]?.snippet;
     expect(snippet?.match).toBe("needleword");
     expect(`${snippet?.before}${snippet?.match}${snippet?.after}`.length).toBeLessThanOrEqual(240);
+  });
+
+  test.each([
+    ["originalPath", `books/${BOOK_ID}/source.epub`],
+    ["coverPath", "books/other-book/cover.png"],
+    ["coverPath", `books/${BOOK_ID}/renamed.png`],
+  ] as const)("rejects a misplaced %s at %s before replacing the library", async (field, target) => {
+    const backup = await app.request("/api/library/backup");
+    const zip = await JSZip.loadAsync(await backup.arrayBuffer());
+    const manifest = JSON.parse(await zip.files["manifest.json"].async("string"));
+    const source = manifest.books[0][field];
+    zip.file(target, await zip.files[source].async("nodebuffer"));
+    zip.remove(source);
+    manifest.books[0][field] = target;
+    manifest.files.find((file: { path: string }) => file.path === source).path = target;
+    zip.file("manifest.json", JSON.stringify(manifest));
+
+    client.db.update(schema.books).set({ title: "Changed since backup" }).run();
+    const response = await app.request("/api/library/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/zip" },
+      body: await zip.generateAsync({ type: "arraybuffer" }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("wrong location");
+    expect(client.db.select().from(schema.books).get()?.title).toBe("Changed since backup");
+    expect(readFileSync(originalPath)).toEqual(fixtureBytes);
+    expect(readFileSync(coverPath).toString()).toBe("fixture-cover");
   });
 
   test("rejects an invalid archive before changing the current library", async () => {
