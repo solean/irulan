@@ -219,27 +219,28 @@ export const updateBookshelf = (
   return serializeBookshelf(getBookshelfRecord(bookshelfId));
 };
 
-export const deleteBookshelf = (bookshelfId: string) => {
-  const shelf = getBookshelfRecord(bookshelfId);
-  const shelfCount = db.select({ value: count() }).from(bookshelves).get()?.value ?? 0;
+export const deleteBookshelf = (bookshelfId: string) =>
+  db.transaction((tx) => {
+    const shelf = getBookshelfRecord(bookshelfId);
+    const shelfCount = tx.select({ value: count() }).from(bookshelves).get()?.value ?? 0;
 
-  if (shelfCount <= 1) {
-    throw new AppError(400, "Keep at least one bookshelf.");
-  }
+    if (shelfCount <= 1) {
+      throw new AppError(400, "Keep at least one bookshelf.");
+    }
 
-  db.update(deliveries)
-    .set({ bookshelfId: null })
-    .where(eq(deliveries.bookshelfId, bookshelfId))
-    .run();
-  db.delete(bookShelves).where(eq(bookShelves.bookshelfId, bookshelfId)).run();
-  db.delete(bookshelves).where(eq(bookshelves.id, bookshelfId)).run();
+    tx.update(deliveries)
+      .set({ bookshelfId: null })
+      .where(eq(deliveries.bookshelfId, bookshelfId))
+      .run();
+    tx.delete(bookShelves).where(eq(bookShelves.bookshelfId, bookshelfId)).run();
+    tx.delete(bookshelves).where(eq(bookshelves.id, bookshelfId)).run();
 
-  return {
-    id: shelf.id,
-    name: shelf.name,
-    message: `${shelf.name} was removed. Books remain in the shared library.`,
-  };
-};
+    return {
+      id: shelf.id,
+      name: shelf.name,
+      message: `${shelf.name} was removed. Books remain in the shared library.`,
+    };
+  });
 
 export const addBookToBookshelf = (bookId: string, bookshelfId: string) => {
   const book = db.select().from(books).where(eq(books.id, bookId)).get();
@@ -266,29 +267,30 @@ export const removeBookFromBookshelf = (bookId: string, bookshelfId: string) => 
     .run();
 };
 
-export const replaceBookBookshelves = (bookId: string, bookshelfIds: string[]) => {
-  const book = db.select().from(books).where(eq(books.id, bookId)).get();
-  if (!book) {
-    throw new AppError(404, "Book not found.");
-  }
+export const replaceBookBookshelves = (bookId: string, bookshelfIds: string[]) =>
+  db.transaction((tx) => {
+    const book = tx.select().from(books).where(eq(books.id, bookId)).get();
+    if (!book) {
+      throw new AppError(404, "Book not found.");
+    }
 
-  const uniqueIds = Array.from(new Set(bookshelfIds.map((id) => id.trim()).filter(Boolean)));
-  if (uniqueIds.length === 0) {
-    throw new AppError(400, "Choose at least one bookshelf.");
-  }
+    const uniqueIds = Array.from(new Set(bookshelfIds.map((id) => id.trim()).filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      throw new AppError(400, "Choose at least one bookshelf.");
+    }
 
-  const existingShelves = db
-    .select({ id: bookshelves.id })
-    .from(bookshelves)
-    .where(inArray(bookshelves.id, uniqueIds))
-    .all();
+    const existingShelves = tx
+      .select({ id: bookshelves.id })
+      .from(bookshelves)
+      .where(inArray(bookshelves.id, uniqueIds))
+      .all();
 
-  if (existingShelves.length !== uniqueIds.length) {
-    throw new AppError(400, "One or more bookshelves could not be found.");
-  }
+    if (existingShelves.length !== uniqueIds.length) {
+      throw new AppError(400, "One or more bookshelves could not be found.");
+    }
 
-  db.delete(bookShelves).where(eq(bookShelves.bookId, bookId)).run();
-  db.insert(bookShelves)
-    .values(uniqueIds.map((bookshelfId) => ({ bookId, bookshelfId, addedAt: new Date() })))
-    .run();
-};
+    tx.delete(bookShelves).where(eq(bookShelves.bookId, bookId)).run();
+    tx.insert(bookShelves)
+      .values(uniqueIds.map((bookshelfId) => ({ bookId, bookshelfId, addedAt: new Date() })))
+      .run();
+  });
