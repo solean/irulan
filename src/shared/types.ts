@@ -207,6 +207,8 @@ export type LibraryRestoreResult = {
 
 export type DeliveryRecord = {
   id: string;
+  /** False only on a live SMTP receipt that could not be saved to history. */
+  historySaved?: boolean;
   bookshelfId: string | null;
   recipientEmail: string;
   status: "pending" | "sent" | "failed";

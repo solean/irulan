@@ -42,7 +42,7 @@ import {
   getReaderSearch,
   openReaderWindow,
 } from "../lib/navigation";
-import { DELIVERY_STATUS_PILLS } from "../lib/status";
+import { deliveryAcceptedToast, DELIVERY_STATUS_PILLS } from "../lib/status";
 import { navigateWithCoverTransition } from "../lib/view-transition";
 
 const SENT_LABEL_MS = 1800;
@@ -193,12 +193,7 @@ export const BookDetailPage = () => {
       setDeliveries((current) => [delivery, ...current]);
       setJustSentDeliveryId(delivery.id);
       setShowSent(true);
-      toast({
-        title: "Email accepted",
-        description:
-          "Amazon may still reject it if the sender is not approved.",
-        variant: "success",
-      });
+      toast(deliveryAcceptedToast(delivery));
       setEditingRecipient(false);
       window.requestAnimationFrame(() => {
         historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -783,6 +778,9 @@ export const BookDetailPage = () => {
                       </span>
                     </div>
                   </div>
+                  {delivery.historySaved === false ? (
+                    <p>Accepted by your mail server. This update could not be saved.</p>
+                  ) : null}
                   {delivery.errorMessage ? (
                     <p className="history-row-error">{delivery.errorMessage}</p>
                   ) : null}
