@@ -36,6 +36,7 @@ type ExtractedEpub = {
 };
 
 type ReaderManifest = {
+  version: number;
   title: string;
   author: string;
   language: string | null;
@@ -73,6 +74,8 @@ type ParsedEpub = {
 };
 
 const MANIFEST_FILENAME = "manifest.json";
+// Older manifests used encoded package references as literal ZIP paths.
+const MANIFEST_VERSION = 2;
 const MAX_EPUB_ENTRIES = 10_000;
 const MAX_EPUB_XML_BYTES = 5 * 1024 * 1024;
 const MAX_EPUB_COVER_BYTES = 50 * 1024 * 1024;
@@ -351,8 +354,24 @@ const selectCoverItem = (manifestItems: ManifestItem[], metaItems: MetaItem[]) =
 };
 
 
-const resolveRelativeZipPath = (basePath: string, href: string) =>
-  path.posix.normalize(path.posix.join(path.posix.dirname(basePath), href));
+const resolveRelativeZipPath = (entries: Map<string, Entry>, basePath: string, href: string) => {
+  // ZIP names and the base directory are already literal. Decode only the
+  // reference, once, before the reader builds its own URL from the entry name.
+  const relative = href.split(/[?#]/, 1)[0];
+  const resolve = (value: string) => normalizeZipPath(path.posix.join(path.posix.dirname(basePath), value));
+  const literal = resolve(relative);
+  if (!relative.includes("%")) return literal;
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(relative);
+  } catch {
+    return literal;
+  }
+  const candidate = resolve(decoded);
+  // Some publishers use literal percent sequences even in the package XML.
+  return safeRelativePath(candidate) && entries.has(candidate) ? candidate : literal;
+};
 
 const normalizeZipPath = (value: string) => path.posix.normalize(value).replace(/^\/+/, "");
 
@@ -386,6 +405,7 @@ const parseLanguageTag = (value: unknown) => {
 const parsePackage = (
   opfXml: string,
   opfPath: string,
+  entries: Map<string, Entry>,
 ): Omit<ParsedEpub, "zip" | "entries" | "opfPath"> => {
   const opf = parser.parse(opfXml);
   const metadata = opf.package?.metadata ?? {};
@@ -413,8 +433,8 @@ const parsePackage = (
     manifestById,
     metaItems,
     spineItems,
-    navPath: navItem?.["@_href"] ? resolveRelativeZipPath(opfPath, navItem["@_href"]) : null,
-    ncxPath: ncxItem?.["@_href"] ? resolveRelativeZipPath(opfPath, ncxItem["@_href"]) : null,
+    navPath: navItem?.["@_href"] ? resolveRelativeZipPath(entries, opfPath, navItem["@_href"]) : null,
+    ncxPath: ncxItem?.["@_href"] ? resolveRelativeZipPath(entries, opfPath, ncxItem["@_href"]) : null,
   };
 };
 
@@ -464,7 +484,7 @@ const openEpub = async (filePath: string): Promise<ParsedEpub> => {
       await readZipEntry(zip, opfEntry, MAX_EPUB_XML_BYTES, "package document")
     ).toString("utf8");
 
-    return { zip, entries, opfPath, ...parsePackage(opfXml, opfPath) };
+    return { zip, entries, opfPath, ...parsePackage(opfXml, opfPath, entries) };
   } catch (error) {
     zip.close();
     if (error instanceof AppError) throw error;
@@ -515,7 +535,7 @@ const extractTocLabelsFromNav = async (parsed: ParsedEpub) => {
       const label = getTextContent(anchor);
       if (!href || !label) continue;
 
-      labels.set(resolveRelativeZipPath(parsed.navPath as string, href.split("#")[0] ?? href), label);
+      labels.set(resolveRelativeZipPath(parsed.entries, parsed.navPath as string, href), label);
     }
 
     for (const listItem of asArray(record.li)) {
@@ -552,7 +572,7 @@ const extractTocLabelsFromNcx = async (parsed: ParsedEpub) => {
     const label = asText(navLabel);
 
     if (href && label) {
-      labels.set(resolveRelativeZipPath(parsed.ncxPath as string, href.split("#")[0] ?? href), label);
+      labels.set(resolveRelativeZipPath(parsed.entries, parsed.ncxPath as string, href), label);
     }
 
     for (const child of asArray(record.navPoint)) {
@@ -632,7 +652,7 @@ const buildReaderSpineSections = async (
     if (!href) continue;
     if (spineItem["@_linear"]?.toLowerCase() === "no") continue;
 
-    const zipPath = normalizeZipPath(resolveRelativeZipPath(parsed.opfPath, href));
+    const zipPath = resolveRelativeZipPath(parsed.entries, parsed.opfPath, href);
     if (seen.has(zipPath)) continue;
     seen.add(zipPath);
 
@@ -699,6 +719,7 @@ const readCachedReaderManifest = async (readerDir: string): Promise<ReaderManife
     const parsed = JSON.parse(cached) as Partial<ReaderManifest>;
 
     if (
+      parsed.version === MANIFEST_VERSION &&
       typeof parsed.title === "string" &&
       typeof parsed.author === "string" &&
       // Manifests written before the language field existed are rebuilt.
@@ -789,7 +810,7 @@ export const extractEpubMetadata = async (filePath: string): Promise<ExtractedEp
     }
 
     const coverEntry = parsed.entries.get(
-      normalizeZipPath(resolveRelativeZipPath(parsed.opfPath, coverHref)),
+      resolveRelativeZipPath(parsed.entries, parsed.opfPath, coverHref),
     );
     if (!coverEntry) {
       return {
@@ -848,6 +869,7 @@ export const prepareEpubReader = async (
   }
 
   const manifest: ReaderManifest = {
+    version: MANIFEST_VERSION,
     title: parsed.title ?? "Untitled Book",
     author: parsed.author ?? "Unknown Author",
     language: parsed.language,
