@@ -91,6 +91,28 @@ describe("opening the database", () => {
     expect(readEntries(backupPath())).toEqual(["older"]);
   });
 
+  test("leaves a locked primary and its older backup intact", () => {
+    seedFile(databasePath, ["newer"]);
+    seedFile(backupPath(), ["older"]);
+    const owner = new Database(databasePath);
+    try {
+      owner.pragma("locking_mode = EXCLUSIVE");
+      owner.exec("BEGIN EXCLUSIVE");
+      expect(() => openDatabaseWithRecovery(databasePath)).toThrow(/locked/);
+    } finally {
+      owner.close();
+    }
+
+    const reopened = openDatabaseWithRecovery(databasePath);
+    try {
+      expect(reopened.recovery).toBeNull();
+      expect(entriesIn(reopened.database)).toEqual(["newer"]);
+      expect(readEntries(backupPath())).toEqual(["older"]);
+    } finally {
+      reopened.database.close();
+    }
+  }, 10_000);
+
   test("discards a stale temporary file without replacing a valid primary", () => {
     seedFile(databasePath, ["committed"]);
     writeFileSync(temporaryPath(), "interrupted restore");

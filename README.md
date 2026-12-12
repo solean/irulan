@@ -123,9 +123,10 @@ a clean shutdown checkpoints it into `data/app.db`. After an interrupted process
 SQLite replays the WAL on the next open. Do not copy only `app.db` while the app is
 running: committed changes may still be in its `-wal` sidecar.
 
-On startup the primary database passes SQLite's `quick_check`. If it is missing
-or unreadable, Irulan restores the last usable `data/app.db.bak` and displays a
-recovery notice. The recovery copy is refreshed with SQLite's online backup once
+On startup Irulan runs SQLite's `quick_check`. If the primary database is missing
+or corrupt, Irulan restores the last usable `data/app.db.bak`. Corruption recovery
+displays a notice. Lock and I/O errors stop startup and leave the catalog in place.
+The recovery copy is refreshed with SQLite's online backup once
 per startup and after a library restore, not after every save. Recovery can
 therefore lose changes made since that snapshot. An unusable existing database
 without a valid backup stops startup; a fresh installation creates an empty database.
