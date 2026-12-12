@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { AppError } from "../errors";
 import {
   createLibraryBackup,
-  MAX_LIBRARY_BACKUP_ARCHIVE_BYTES,
+  checkBackupArchiveSize,
   restoreLibraryBackup,
   storeLibraryBackupUpload,
 } from "../services/library-backup";
@@ -41,9 +41,7 @@ libraryRoutes.post("/restore", async (c) => {
     if (!Number.isSafeInteger(parsedLength) || parsedLength < 0) {
       throw new AppError(400, "The backup file size is invalid.");
     }
-    if (parsedLength > MAX_LIBRARY_BACKUP_ARCHIVE_BYTES) {
-      throw new AppError(413, "The library backup file is too large.");
-    }
+    checkBackupArchiveSize(parsedLength);
   }
 
   const body = c.req.raw.body;
