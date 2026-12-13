@@ -4,7 +4,8 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { BookOpen, ChevronDown, Copy, Ellipsis, Folder, Pencil, X } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -22,21 +23,14 @@ import {
   DrawnCheck,
   FinishCelebration,
 } from "../components/book";
-import {
-  ArrowLeftIcon,
-  CopyIcon,
-  EditIcon,
-  FolderIcon,
-  MailIcon,
-  PlayIcon,
-} from "../components/icons";
+import { ArrowLeftIcon } from "../components/icons";
 import { DeleteBookModal } from "../components/modals";
-import { Pill } from "../components/pill";
 import { BookDetailSkeleton } from "../components/skeletons";
 import { useDocumentTitle } from "../hooks/use-document-title";
 import { useToast } from "../hooks/use-toast";
 import { api } from "../lib/api";
-import { formatBytes, formatDate, formatRelative, numberFormatter } from "../lib/format";
+import { loadReaderProgress } from "../lib/reader-progress";
+import { formatBytes, formatDate, formatRelative } from "../lib/format";
 import {
   getBookshelfHref,
   getReaderSearch,
@@ -55,14 +49,14 @@ const SENT_LABEL_MS = 1800;
 const SendButtonLabel = ({ state }: { state: "idle" | "sending" | "sent" }) => (
   <span className="send-label">
     <span aria-hidden={state !== "idle"} className="send-label-item" data-active={state === "idle"}>
-      Send to Kindle
+      Send EPUB
     </span>
     <span aria-hidden={state !== "sending"} className="send-label-item" data-active={state === "sending"}>
       Sending{"\u2026"}
     </span>
     <span aria-hidden={state !== "sent"} className="send-label-item" data-active={state === "sent"}>
       <DrawnCheck draw={state === "sent"} />
-      Sent
+      Accepted
     </span>
   </span>
 );
@@ -103,11 +97,14 @@ export const BookDetailPage = () => {
   const [metadataError, setMetadataError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
-  const [showStickyBar, setShowStickyBar] = useState(false);
+  const [hasProgress, setHasProgress] = useState(false);
+  const [showDelivery, setShowDelivery] = useState(false);
+  const [editingShelves, setEditingShelves] = useState(false);
+  const deliveryTrigger = useRef<HTMLButtonElement>(null);
+  const shelfTrigger = useRef<HTMLButtonElement>(null);
 
   useDocumentTitle(book?.title ? `${book.title} — Irulan` : "Irulan");
 
-  const heroTitleRef = useRef<HTMLHeadingElement | null>(null);
   const historyRef = useRef<HTMLDivElement | null>(null);
 
   const loadBook = useEffectEvent(async () => {
@@ -147,28 +144,29 @@ export const BookDetailPage = () => {
     setMetadataError(null);
     setDeleteError(null);
     setIsDeleteModalOpen(false);
-    setShowStickyBar(false);
+    setShowDelivery(false);
+    setEditingShelves(false);
+    setShowSent(false);
+    setJustSentDeliveryId(null);
     setCopyState("idle");
     void loadBook();
   }, [bookId, searchParams]);
 
   useEffect(() => {
-    const target = heroTitleRef.current;
-    if (!target || typeof IntersectionObserver === "undefined") {
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry) {
-          setShowStickyBar(!entry.isIntersecting);
-        }
-      },
-      { rootMargin: "-72px 0px 0px 0px", threshold: 0 },
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [book?.id]);
+    // The dedicated reader can advance while the detail window stays mounted.
+    let active = true;
+    const refresh = async () => {
+      const progress = await loadReaderProgress(bookId).catch(() => null);
+      if (active) setHasProgress(Boolean(progress));
+    };
+    setHasProgress(false);
+    void refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [bookId]);
 
   const requestedShelfId = searchParams.get("shelf");
   const activeBookBookshelf =
@@ -179,12 +177,13 @@ export const BookDetailPage = () => {
   const recipientEmail = recipientOverride ?? defaultEmail;
   const trimmedRecipient = recipientEmail.trim();
   const smtpReady = Boolean(settings?.smtp.configured);
-  const sendDisabled = sending || savingBookShelves || !smtpReady || !trimmedRecipient;
+  const sendDisabled = !showDelivery || sending || savingBookShelves || !smtpReady || !trimmedRecipient;
 
   const onSend = async (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
     if (sendDisabled || !book) return;
 
+    setShowSent(false);
     setSending(true);
     setError(null);
 
@@ -196,7 +195,7 @@ export const BookDetailPage = () => {
       toast(deliveryAcceptedToast(delivery));
       setEditingRecipient(false);
       window.requestAnimationFrame(() => {
-        historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        historyRef.current?.scrollIntoView({ block: "nearest" });
       });
     } catch (requestError) {
       toast({
@@ -285,8 +284,8 @@ export const BookDetailPage = () => {
       const updatedBook = await api.saveBookBookshelves(book.id, bookShelfIdsDraft);
       setBook(updatedBook);
       setBookShelfIdsDraft(updatedBook.bookshelves.map((bookshelf) => bookshelf.id));
-      const { bookshelves: nextBookshelves } = await api.listBookshelves();
-      setBookshelves(nextBookshelves);
+      setEditingShelves(false);
+      window.requestAnimationFrame(() => shelfTrigger.current?.focus());
       toast({
         title: "Bookshelves updated",
         description: `${updatedBook.title} shelf membership saved.`,
@@ -374,446 +373,282 @@ export const BookDetailPage = () => {
   const bookShelfMembershipDirty =
     bookShelfIdsDraft.length !== book.bookshelves.length ||
     bookShelfIdsDraft.some((id) => !book.bookshelves.some((bookshelf) => bookshelf.id === id));
-  const lastSuccessfulDelivery =
-    deliveries.find((delivery) => delivery.status === "sent") ?? null;
-  const lastSentAt =
-    lastSuccessfulDelivery?.sentAt ?? lastSuccessfulDelivery?.createdAt ?? null;
-  const canShowBookFile = Boolean(
-    typeof window !== "undefined" && window.irulan?.showBookFile,
-  );
-
-  const stickyBarVisible = showStickyBar;
+  const readLabel = book.readStatus === "reading" && hasProgress ? "Continue reading" : "Read";
+  const read = () => openReaderWindow(book.id, getReaderSearch(navigationBookshelfId));
   const showRecipientForm = editingRecipient || !trimmedRecipient;
+  const closeDelivery = () => {
+    setShowDelivery(false);
+    deliveryTrigger.current?.focus();
+  };
+  const cancelShelfEdit = () => {
+    setBookShelfIdsDraft(book.bookshelves.map((shelf) => shelf.id));
+    setEditingShelves(false);
+    shelfTrigger.current?.focus();
+  };
 
   return (
-    <>
-      <div
-        aria-hidden={!stickyBarVisible}
-        className={cn("detail-sticky-bar", stickyBarVisible && "visible")}
-      >
-        <div className="detail-sticky-bar-inner">
-          <Link
-            aria-label="Back to bookshelf"
-            className="detail-sticky-back"
-            tabIndex={stickyBarVisible ? 0 : -1}
-            to={backHref}
-          >
-            <ArrowLeftIcon />
-          </Link>
-          <div className="detail-sticky-text">
-            <span className="detail-sticky-title" title={book.title}>
-              {book.title}
-            </span>
-            <span className="detail-sticky-author">{book.author}</span>
-          </div>
-          <div className="detail-sticky-actions">
-            <Button
-              onClick={() => openReaderWindow(book.id, getReaderSearch(navigationBookshelfId))}
-              size="sm"
-              tabIndex={stickyBarVisible ? 0 : -1}
-              type="button"
-              variant="outline"
-            >
-              Read
-            </Button>
-            <Button
-              disabled={sendDisabled}
-              onClick={() => {
-                void onSend();
-              }}
-              size="sm"
-              tabIndex={stickyBarVisible ? 0 : -1}
-              type="button"
-            >
-              <SendButtonLabel state={sending ? "sending" : showSent ? "sent" : "idle"} />
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      <div className="page page-narrow stack-lg">
-        <DeleteBookModal
-          bookTitle={book.title}
-          deleting={deleting}
-          error={deleteError}
-          onClose={() => {
-            if (!deleting) {
-              setDeleteError(null);
-              setIsDeleteModalOpen(false);
-            }
-          }}
-          onConfirm={() => {
-            void onDelete();
-          }}
-          open={isDeleteModalOpen}
-        />
-
-        <div className="detail-page-header">
+    <div className="page page-narrow">
+      <DeleteBookModal
+        bookTitle={book.title}
+        deleting={deleting}
+        error={deleteError}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirm={onDelete}
+        open={isDeleteModalOpen}
+      />
+      <div className="detail-page-header">
         <Button asChild className="backlink" size="sm" variant="ghost">
           <Link
-            onClick={(event) =>
-              navigateWithCoverTransition(event, book.id, () => navigate(backHref))
-            }
+            onClick={(event) => navigateWithCoverTransition(event, book.id, () => navigate(backHref))}
             to={backHref}
           >
             <ArrowLeftIcon />
-            Bookshelf
+            {bookshelves.find((shelf) => shelf.id === navigationBookshelfId)?.name ?? "Bookshelf"}
           </Link>
         </Button>
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <Button aria-label="Book actions" size="icon" variant="ghost"><Ellipsis /></Button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content align="end" className="overflow-menu-popover" sideOffset={4}>
+              <DropdownMenu.Item
+                className="overflow-menu-item destructive"
+                disabled={sending || deleting || savingBookShelves || savingMetadata}
+                onSelect={() => {
+                  setDeleteError(null);
+                  setIsDeleteModalOpen(true);
+                }}
+              >
+                Delete book
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
       </div>
 
       <section className="detail-hero">
         <button
-          aria-label={`Read ${book.title}`}
+          aria-label={`${readLabel} ${book.title}`}
           className="detail-cover-clickable"
-          onClick={() => openReaderWindow(book.id, getReaderSearch(navigationBookshelfId))}
+          onClick={read}
           type="button"
         >
           <BookCover book={book} large transitionId={book.id} />
-          <span className="detail-cover-overlay" aria-hidden="true">
-            <span className="detail-cover-overlay-icon">
-              <PlayIcon />
-            </span>
-            <span className="detail-cover-overlay-label">Read</span>
-          </span>
           {finishCelebration > 0 ? <FinishCelebration key={finishCelebration} /> : null}
         </button>
 
-        <div className="detail-identity stack-md">
-          <div className="stack-xs">
-            <h2 className="detail-title" ref={heroTitleRef}>
-              {book.title}
-            </h2>
-            <p className="detail-author detail-author-large">{book.author}</p>
-            <p className="detail-meta-line">
-              <span>EPUB</span>
-              <span aria-hidden="true">·</span>
-              <span>{formatBytes(book.fileSizeBytes)}</span>
-              <span aria-hidden="true">·</span>
-              <span>Imported {formatDate(book.importedAt)}</span>
-              {lastSentAt ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    Last sent {formatRelative(lastSentAt) ?? formatDate(lastSentAt)}
-                  </span>
-                </>
-              ) : null}
-            </p>
+        <div className="detail-identity">
+          <h2 className="detail-title">{book.title}</h2>
+          <p className="detail-author-large">{book.author}</p>
+          <div className="detail-actions">
+            <Button onClick={read} size="lg"><BookOpen />{readLabel}</Button>
+            <Button
+              aria-expanded={showDelivery}
+              aria-controls="delivery-panel"
+              onClick={() => setShowDelivery(!showDelivery)}
+              ref={deliveryTrigger}
+              size="lg"
+              variant="outline"
+            >
+              Send to Kindle <ChevronDown />
+            </Button>
           </div>
 
-          <BookMetadataEditor
-            book={book}
-            error={metadataError}
-            onChange={(metadata) => {
-              void onSaveBookMetadata(metadata);
+          <section
+            aria-label="Send to Kindle"
+            hidden={!showDelivery}
+            id="delivery-panel"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") closeDelivery();
             }}
-            saving={savingMetadata}
-          />
-
-          <div className="send-card">
-            <div className="send-card-header">
-              <div className="send-card-title">
-                <span aria-hidden="true" className="send-card-icon">
-                  <MailIcon />
-                </span>
-                <span>Send to Kindle</span>
-              </div>
-              <span
-                className={cn(
-                  "send-status",
-                  smtpReady ? "send-status-ready" : "send-status-warn",
-                )}
-              >
-                <span aria-hidden="true" className="send-status-dot" />
-                {smtpReady ? "SMTP ready" : "SMTP not configured"}
-              </span>
+          >
+            <div className="detail-page-header">
+              <h3>Recipient</h3>
+              <Button aria-label="Close delivery" onClick={closeDelivery} size="icon" variant="ghost">
+                <X />
+              </Button>
             </div>
-
-            {showRecipientForm ? (
-              <form
-                className="send-recipient-form"
-                onSubmit={(event) => {
-                  void onSend(event);
-                }}
-              >
-                <Label className="sr-only" htmlFor="recipient-email">
-                  Kindle address
-                </Label>
-                <Input
-                  autoComplete="email"
-                  id="recipient-email"
-                  name="recipient_email"
-                  onChange={(event) => {
-                    setEditingRecipient(true);
-                    setRecipientOverride(event.currentTarget.value);
-                  }}
-                  placeholder="yourname@kindle.com"
-                  spellCheck={false}
-                  type="email"
-                  value={recipientEmail}
-                />
-                {hasDefaultEmail ? (
-                  <Button
-                    onClick={() => {
-                      setRecipientOverride(null);
-                      setEditingRecipient(false);
+            <form onSubmit={onSend}>
+              {showRecipientForm ? (
+                <div className="send-recipient-form">
+                  <Label className="sr-only" htmlFor="recipient-email">Kindle address</Label>
+                  <Input
+                    autoComplete="email"
+                    disabled={sending}
+                    id="recipient-email"
+                    name="recipient_email"
+                    onChange={(event) => {
+                      setEditingRecipient(true);
+                      setRecipientOverride(event.currentTarget.value);
                     }}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    {recipientMatchesDefault ? "Cancel" : "Use shelf"}
-                  </Button>
-                ) : null}
-              </form>
-            ) : (
-              <div className="send-recipient-display">
-                <div className="send-recipient-info">
-                  <span className="send-recipient-eyebrow">To</span>
-                  <span className="send-recipient-email" title={trimmedRecipient}>
-                    {trimmedRecipient}
-                  </span>
-                  {recipientMatchesDefault ? (
-                    <Pill>{activeBookBookshelf?.name ?? "Shelf"}</Pill>
+                    placeholder="yourname@kindle.com"
+                    required
+                    spellCheck={false}
+                    type="email"
+                    value={recipientEmail}
+                  />
+                  {hasDefaultEmail ? (
+                    <Button
+                      disabled={sending}
+                      onClick={() => {
+                        setRecipientOverride(null);
+                        setEditingRecipient(false);
+                      }}
+                      size="sm" type="button" variant="ghost"
+                    >
+                      {recipientMatchesDefault ? "Cancel" : "Use shelf"}
+                    </Button>
                   ) : null}
                 </div>
+              ) : (
+                <div className="send-recipient-display">
+                  <div>
+                    <strong className="send-recipient-email">{trimmedRecipient}</strong>
+                    {recipientMatchesDefault ? <p>From {activeBookBookshelf?.name}</p> : null}
+                  </div>
+                  <Button
+                    className="send-recipient-edit"
+                    disabled={sending}
+                    onClick={() => setEditingRecipient(true)}
+                    size="sm" type="button" variant="ghost"
+                  >
+                    Change
+                  </Button>
+                </div>
+              )}
+              <div className="send-card-actions">
+                {smtpReady ? (
+                  <Button disabled={sendDisabled} type="submit">
+                    <SendButtonLabel state={sending ? "sending" : showSent ? "sent" : "idle"} />
+                  </Button>
+                ) : (
+                  <Button asChild><Link to="/settings">Set up email</Link></Button>
+                )}
+                {!hasDefaultEmail ? (
+                  <Button asChild variant="ghost"><Link to="/bookshelves">Set shelf address</Link></Button>
+                ) : null}
+              </div>
+            </form>
+            <div ref={historyRef} className="delivery-history">
+              <h3>Delivery history</h3>
+              {deliveries.length === 0 ? (
+                <p>No delivery attempts yet.</p>
+              ) : (
+                <div className="history-list">
+                  {deliveries.map((delivery) => {
+                    const sentAt = delivery.sentAt ?? delivery.createdAt;
+                    const shelf = bookshelves.find((item) => item.id === delivery.bookshelfId);
+                    return (
+                      <article
+                        className={cn("history-row", `history-row-${delivery.status}`,
+                          delivery.id === justSentDeliveryId && "history-row-new")}
+                        key={delivery.id}
+                      >
+                        <div className="history-row-main">
+                          <strong>{delivery.status === "sent"
+                            ? "Accepted by mail server"
+                            : DELIVERY_STATUS_PILLS[delivery.status].label}</strong>
+                          <span title={formatDate(sentAt)}>{formatRelative(sentAt) ?? formatDate(sentAt)}</span>
+                        </div>
+                        <p>{shelf ? `${shelf.name} · ` : ""}{delivery.recipientEmail}</p>
+                        {delivery.historySaved === false ? (
+                          <p>Delivery history could not be saved. No need to resend.</p>
+                        ) : null}
+                        {delivery.errorMessage ? <p className="inline-error">{delivery.errorMessage}</p> : null}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <div hidden={showDelivery} className="detail-facts">
+            <BookMetadataEditor
+              book={book}
+              error={metadataError}
+              onChange={onSaveBookMetadata}
+              saving={savingMetadata || savingBookShelves}
+            />
+            <div className="detail-row">
+              <span>Bookshelves</span>
+              <div>
                 <Button
-                  className="send-recipient-edit"
-                  onClick={() => setEditingRecipient(true)}
-                  size="sm"
-                  type="button"
+                  aria-label="Edit bookshelves"
+                  aria-expanded={editingShelves}
+                  className="edit-membership"
+                  disabled={savingBookShelves || sending}
+                  onClick={() => editingShelves ? cancelShelfEdit() : setEditingShelves(true)}
+                  ref={shelfTrigger}
                   variant="ghost"
                 >
-                  <EditIcon />
-                  Change
+                  {book.bookshelves.map((shelf) => shelf.name).join(", ") || "Choose shelves"}
+                  <Pencil />
                 </Button>
+                {editingShelves ? (
+                  <div className="bookshelf-membership-list">
+                    {bookshelves.map((shelf) => (
+                      <label className="bookshelf-membership-row" key={shelf.id}>
+                        <input
+                          checked={bookShelfIdsDraft.includes(shelf.id)}
+                          disabled={savingBookShelves}
+                          name={`bookshelf_${shelf.id}`}
+                          onChange={() => onToggleBookShelf(shelf.id)}
+                          type="checkbox"
+                        />
+                        {shelf.name}
+                      </label>
+                    ))}
+                    <div className="inline-actions">
+                      <Button
+                        disabled={!bookShelfMembershipDirty || savingBookShelves || savingMetadata || sending}
+                        onClick={onSaveBookShelves}
+                        size="sm"
+                      >
+                        {savingBookShelves ? "Saving…" : "Save bookshelves"}
+                      </Button>
+                      <Button disabled={savingBookShelves} onClick={cancelShelfEdit} size="sm" variant="ghost">
+                        Cancel
+                      </Button>
+                      <Button asChild size="sm" variant="ghost">
+                        <Link to="/bookshelves">Manage shelves</Link>
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
-            )}
-
-            <div className="send-card-actions">
-              <Button
-                disabled={sendDisabled}
-                onClick={() => {
-                  void onSend();
-                }}
-                type="button"
-              >
-                <SendButtonLabel state={sending ? "sending" : showSent ? "sent" : "idle"} />
-              </Button>
-              {!smtpReady ? (
-                <Button asChild size="sm" variant="ghost">
-                  <Link to="/settings">Configure SMTP →</Link>
-                </Button>
-              ) : null}
             </div>
-
+            {book.finishedAt ? (
+              <div className="detail-row"><span>Finished</span>{formatDate(book.finishedAt)}</div>
+            ) : null}
+            {book.lastOpenedAt ? (
+              <div className="detail-row">
+                <span>Last opened</span>
+                <time dateTime={book.lastOpenedAt} title={formatDate(book.lastOpenedAt)}>
+                  {formatRelative(book.lastOpenedAt) ?? formatDate(book.lastOpenedAt)}
+                </time>
+              </div>
+            ) : null}
+            <div className="detail-row"><span>Added</span>{formatDate(book.importedAt)}</div>
+            <div className="detail-row">
+              <span>File</span>
+              <div className="detail-file">
+                <span>{book.sourceFilename} · {formatBytes(book.fileSizeBytes)}</span>
+                <Button aria-label="Copy filename" onClick={onCopyFilename} size="icon-sm" title="Copy filename" variant="ghost">
+                  <Copy />
+                </Button>
+                {window.irulan?.showBookFile ? (
+                  <Button aria-label="Show in Finder" onClick={onShowBookFile} size="icon-sm" title="Show in Finder" variant="ghost">
+                    <Folder />
+                  </Button>
+                ) : null}
+                <span aria-live="polite">{copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : ""}</span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
-
-      <Card className="panel stack-sm">
-        <div className="section-heading">
-          <CardTitle className="section-title">About this book</CardTitle>
-        </div>
-        <dl className="about-grid">
-          {book.finishedAt ? (
-            <div>
-              <dt>Finished</dt>
-              <dd>{formatDate(book.finishedAt)}</dd>
-            </div>
-          ) : null}
-          {book.lastOpenedAt ? (
-            <div>
-              <dt>Last opened</dt>
-              <dd>{formatRelative(book.lastOpenedAt) ?? formatDate(book.lastOpenedAt)}</dd>
-            </div>
-          ) : null}
-          <div>
-            <dt>Last sent</dt>
-            <dd className="about-grid-stacked">
-              <span>
-                {lastSentAt ? (formatRelative(lastSentAt) ?? formatDate(lastSentAt)) : "Never"}
-              </span>
-              {lastSentAt && lastSuccessfulDelivery?.recipientEmail ? (
-                <span
-                  className="about-grid-secondary"
-                  title={lastSuccessfulDelivery.recipientEmail}
-                >
-                  {lastSuccessfulDelivery.recipientEmail}
-                </span>
-              ) : null}
-            </dd>
-          </div>
-          <div className="about-file">
-            <dt>Filename</dt>
-            <dd>
-              <span className="about-file-name" title={book.sourceFilename}>
-                {book.sourceFilename}
-              </span>
-              <Button
-                aria-label={
-                  copyState === "copied"
-                    ? "Filename copied to clipboard"
-                    : "Copy filename to clipboard"
-                }
-                className="about-file-action"
-                onClick={() => {
-                  void onCopyFilename();
-                }}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                <CopyIcon />
-                <span>{copyState === "copied" ? "Copied" : "Copy"}</span>
-              </Button>
-              {canShowBookFile ? (
-                <Button
-                  aria-label={`Open ${book.sourceFilename} in Finder`}
-                  className="about-file-action"
-                  onClick={() => {
-                    void onShowBookFile();
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <FolderIcon />
-                  <span>Open in Finder</span>
-                </Button>
-              ) : null}
-            </dd>
-          </div>
-        </dl>
-      </Card>
-
-      <Card className="panel stack-sm">
-        <CardHeader className="section-heading border-b">
-          <CardTitle className="section-title">Bookshelves</CardTitle>
-          <span>{numberFormatter.format(bookShelfIdsDraft.length)} selected</span>
-        </CardHeader>
-        <div className="bookshelf-membership-list">
-          {bookshelves.map((bookshelf) => (
-            <label className="bookshelf-membership-row" key={bookshelf.id}>
-              <input
-                checked={bookShelfIdsDraft.includes(bookshelf.id)}
-                disabled={savingBookShelves}
-                name={`bookshelf_${bookshelf.id}`}
-                onChange={() => onToggleBookShelf(bookshelf.id)}
-                type="checkbox"
-              />
-              <span className="bookshelf-membership-copy">
-                <span className="bookshelf-membership-name">{bookshelf.name}</span>
-                <span className="bookshelf-membership-email">
-                  {bookshelf.kindleEmail ?? "No Kindle destination"}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <div className="inline-actions">
-          <Button
-            disabled={!bookShelfMembershipDirty || savingBookShelves}
-            onClick={onSaveBookShelves}
-            type="button"
-            variant="outline"
-          >
-            {savingBookShelves ? "Saving\u2026" : "Save bookshelves"}
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/bookshelves">Manage shelves</Link>
-          </Button>
-        </div>
-      </Card>
-
-      <Card className="panel stack-sm" ref={historyRef}>
-        <CardHeader className="section-heading border-b">
-          <CardTitle className="section-title">Delivery history</CardTitle>
-          <span>
-            {deliveries.length === 0
-              ? "0 attempts"
-              : `${numberFormatter.format(deliveries.length)} ${
-                  deliveries.length === 1 ? "attempt" : "attempts"
-                }`}
-          </span>
-        </CardHeader>
-        {deliveries.length === 0 ? (
-          <div className="history-empty">
-            <p className="history-empty-title">No delivery attempts yet</p>
-            <p className="history-empty-copy">
-              Send this book once to see how Amazon responded. SMTP success only means
-              your mail server accepted the message — Amazon can still reject after that.
-            </p>
-          </div>
-        ) : (
-          <div className="history-list">
-            {deliveries.map((delivery) => {
-              const sentAt = delivery.sentAt ?? delivery.createdAt;
-              const relative = formatRelative(sentAt);
-              const deliveryBookshelfName = delivery.bookshelfId
-                ? bookshelves.find((bookshelf) => bookshelf.id === delivery.bookshelfId)?.name
-                : null;
-              return (
-                <article
-                  className={cn(
-                    "history-row",
-                    `history-row-${delivery.status}`,
-                    delivery.id === justSentDeliveryId && "history-row-new",
-                  )}
-                  key={delivery.id}
-                >
-                  <div className="history-row-main">
-                    <Pill dot tone={DELIVERY_STATUS_PILLS[delivery.status].tone}>
-                      {DELIVERY_STATUS_PILLS[delivery.status].label}
-                    </Pill>
-                    <div className="history-row-text">
-                      <span className="history-row-recipient">
-                        {deliveryBookshelfName
-                          ? `${deliveryBookshelfName} · ${delivery.recipientEmail}`
-                          : delivery.recipientEmail}
-                      </span>
-                      <span className="history-row-time" title={formatDate(sentAt)}>
-                        {relative ?? formatDate(sentAt)}
-                      </span>
-                    </div>
-                  </div>
-                  {delivery.historySaved === false ? (
-                    <p>Accepted by your mail server. This update could not be saved.</p>
-                  ) : null}
-                  {delivery.errorMessage ? (
-                    <p className="history-row-error">{delivery.errorMessage}</p>
-                  ) : null}
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </Card>
-
-      <Card className="panel danger-zone-card">
-        <div className="danger-zone-content">
-          <div className="stack-xs">
-            <p className="eyebrow danger-zone-eyebrow">Danger zone</p>
-            <p className="danger-zone-copy">
-              Permanently remove this EPUB and its delivery history. This cannot be
-              undone.
-            </p>
-          </div>
-          <Button
-            disabled={deleting || sending}
-            onClick={() => {
-              setDeleteError(null);
-              setIsDeleteModalOpen(true);
-            }}
-            type="button"
-            variant="destructive"
-          >
-            Delete book
-          </Button>
-        </div>
-      </Card>
-      </div>
-    </>
+    </div>
   );
 };
