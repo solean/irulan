@@ -319,12 +319,6 @@
   font-size: var(--fs-base);
 }
 
-.empty-state .empty-state-tagline {
-  max-width: 48ch;
-  color: var(--text-secondary);
-  font-size: var(--fs-md);
-}
-
 .empty-state-actions {
   display: flex;
   align-items: center;
@@ -371,44 +365,6 @@
 
 .recovery-notice-dismiss {
   flex: none;
-}
-
-/* ─── Onboarding checklist ─── */
-
-.onboarding-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.onboarding-subtitle {
-  margin: 0;
-  color: var(--text-tertiary);
-  font-size: var(--fs-base);
-}
-
-.onboarding-dismiss {
-  flex: none;
-}
-
-.onboarding-step-action {
-  margin-top: 4px;
-}
-
-.onboarding-step-number-done {
-  background: color-mix(in srgb, var(--success) 18%, transparent);
-  color: var(--success);
-}
-
-.onboarding-step-number-done svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 /* ─── Panel (cards) ─── */

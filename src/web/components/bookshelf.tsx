@@ -527,7 +527,7 @@ type BookshelfSidebarProps = {
 
 type SidebarItemProps = {
   active: boolean;
-  count: number;
+  count?: number;
   label: string;
   onSelect: () => void;
   title?: string;
@@ -560,7 +560,7 @@ const SidebarItem = ({
       <span aria-hidden="true" className={cn("sidebar-item-dot", `sidebar-item-dot-${statusKey}`)} />
     ) : null}
     <span className="sidebar-item-name">{label}</span>
-    <span className="sidebar-item-count">{numberFormatter.format(count)}</span>
+    {count !== undefined && <span className="sidebar-item-count">{numberFormatter.format(count)}</span>}
   </button>
 );
 
@@ -608,14 +608,14 @@ export const BookshelfSidebar = ({
           <div className="sidebar-list" role="group">
             <SidebarItem
               active={activeBookshelfId === ALL_BOOKSHELVES_ID}
-              count={libraryBookCount}
+              count={libraryBookCount || undefined}
               label="All books"
               onSelect={() => onSelectBookshelf(ALL_BOOKSHELVES_ID)}
             />
             {bookshelves.map((bookshelf) => (
               <SidebarItem
                 active={activeBookshelfId === bookshelf.id}
-                count={bookshelf.bookCount}
+                count={libraryBookCount ? bookshelf.bookCount : undefined}
                 key={bookshelf.id}
                 label={bookshelf.name}
                 onSelect={() => onSelectBookshelf(bookshelf.id)}
@@ -625,6 +625,7 @@ export const BookshelfSidebar = ({
           </div>
         </section>
 
+        {libraryBookCount > 0 && (
         <section className="sidebar-section">
           <h2 className="sidebar-section-title">Status</h2>
           <div className="sidebar-list" role="radiogroup">
@@ -641,6 +642,7 @@ export const BookshelfSidebar = ({
             ))}
           </div>
         </section>
+        )}
       </div>
     </div>
   </aside>

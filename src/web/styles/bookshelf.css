@@ -1064,24 +1064,6 @@
   flex-shrink: 0;
 }
 
-.bookshelf-header-note {
-  margin: 0;
-  color: var(--text-tertiary);
-  font-size: var(--fs-base);
-}
-
-.bookshelf-header-note-link {
-  color: var(--accent);
-  font-weight: 500;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-
-.bookshelf-header-note-link:hover {
-  color: var(--accent-hover);
-}
-
 /* ─── Bookshelf switcher ─── */
 
 .bookshelf-switcher {
@@ -1169,42 +1151,22 @@
   height: 14px;
 }
 
-/* ─── Empty state dropzone ─── */
-
-.empty-dropzone {
-  border: 1.5px dashed color-mix(in srgb, var(--border-hover) 80%, transparent);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--bg-surface) 40%, transparent);
-  padding: 56px 24px;
-  gap: 12px;
-  transition: border-color 160ms ease, background-color 160ms ease;
+.bookshelf-main-scroll:has(> .first-import) {
+  display: grid;
 }
 
-.empty-dropzone:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border-hover));
-  background: var(--accent-muted);
+.first-import {
+  gap: 8px;
 }
 
-.empty-dropzone-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 4px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
+.first-import p {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
 }
 
-.empty-dropzone-icon svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.first-import button:last-child {
+  color: var(--text-secondary);
+  font-weight: 400;
 }
 
 /* ─── Section heading ─── */

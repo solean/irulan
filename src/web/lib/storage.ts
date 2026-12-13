@@ -35,7 +35,7 @@ export type StoredReaderProgress = ReaderTextLocation;
 const BOOKSHELF_VIEW_KEY = "ebook-manager-bookshelf-view";
 const BOOKSHELF_DENSITY_KEY = "ebook-manager-bookshelf-density";
 const BOOKSHELF_SIDEBAR_MINIMIZED_KEY = "ebook-manager-bookshelf-sidebar-minimized";
-const ONBOARDING_DISMISSED_KEY = "ebook-manager-onboarding-dismissed";
+
 const READER_TONE_KEY = "ebook-manager-reader-tone";
 const READER_FONT_SCALE_KEY = "ebook-manager-reader-font-scale";
 const READER_FONT_KEY = "ebook-manager-reader-font";
@@ -198,24 +198,6 @@ export function getStoredBookshelfSidebarMinimized(): boolean {
 export function setStoredBookshelfSidebarMinimized(value: boolean) {
   try {
     localStorage.setItem(BOOKSHELF_SIDEBAR_MINIMIZED_KEY, value ? "true" : "false");
-  } catch {
-    /* localStorage unavailable */
-  }
-}
-
-export function getStoredOnboardingDismissed(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return localStorage.getItem(ONBOARDING_DISMISSED_KEY) === "true";
-  } catch {
-    /* localStorage unavailable */
-  }
-  return false;
-}
-
-export function setStoredOnboardingDismissed(value: boolean) {
-  try {
-    localStorage.setItem(ONBOARDING_DISMISSED_KEY, value ? "true" : "false");
   } catch {
     /* localStorage unavailable */
   }

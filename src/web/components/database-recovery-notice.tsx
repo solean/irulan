@@ -10,8 +10,7 @@ import { formatDate, formatRelative } from "../lib/format";
 /**
  * Tells someone their library was rebuilt from its backup copy.
  *
- * Mounted in the shell rather than on a single page: unlike the onboarding
- * card, this has to reach a reader who deep-linked straight to a book. The
+ * Mounted in the shell so readers who deep-link to a book see it too. The
  * server only ever sets `databaseRecovery` for genuine corruption, so this
  * renders nothing on an ordinary boot and nothing after a crash mid-save.
  */
