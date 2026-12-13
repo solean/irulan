@@ -72,62 +72,19 @@
     padding: 24px 20px;
   }
 
-  .bookshelf-header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
   .bookshelf-layout {
     grid-template-columns: 1fr;
     gap: 16px;
   }
 
   .bookshelf-sidebar {
-    padding: 0;
     border-right: none;
     border-bottom: 1px solid var(--border-default);
-    padding-bottom: 14px;
   }
 
-
-  .sidebar-section {
-    gap: 4px;
-  }
-
-  .sidebar-list {
-    flex-direction: row;
+  .bookshelf-main-header,
+  .library-controls {
     flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .sidebar-item {
-    width: auto;
-    min-height: 32px;
-    border: 1px solid var(--border-default);
-    background: var(--bg-surface);
-    border-radius: 999px;
-    padding: 0 12px;
-  }
-
-  .bookshelf-main-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .bookshelf-header-actions {
-    width: 100%;
-    flex-wrap: wrap;
-    margin-left: 0;
-  }
-
-  .bookshelf-header-actions [data-slot="button"] {
-    flex: 1 1 180px;
-  }
-
-  .toolbar-actions {
-    width: 100%;
-    margin-left: 0;
-    justify-content: space-between;
   }
 
   .detail-layout {
@@ -328,21 +285,11 @@
   .book-card-action-trigger,
   .detail-sticky-bar,
   .bookshelf-sidebar-content,
-  .bookshelf-sidebar-minimized .bookshelf-sidebar-content,
   .import-dropzone-active {
     transform: none;
   }
 
-  /* Beats the higher-specificity aria-expanded icon states. */
-  .sidebar-toggle-icon svg {
-    transform: none !important;
-  }
-
-  /* Layout-driven sidebar collapse and paginated page slides snap. */
-  .bookshelf-layout,
-  .bookshelf-sidebar,
-  .bookshelf-sidebar-content-shell,
-  .content:has(.bookshelf-layout) {
+  .bookshelf-layout {
     transition-property: opacity;
   }
 

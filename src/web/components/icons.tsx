@@ -16,43 +16,6 @@ export const ArrowLeftIcon = () => (
   </svg>
 )
 
-export const GridIcon = () => (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z" />
-  </svg>
-)
-
-export const ListIcon = () => (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M3 4h10M3 8h10M3 12h10" />
-    <path d="M1.5 4h.01M1.5 8h.01M1.5 12h.01" />
-  </svg>
-)
-
-export const DensityComfortableIcon = () => (
-  <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect height="6" rx="1.2" width="6" x="1.5" y="1.5" />
-    <rect height="6" rx="1.2" width="6" x="8.5" y="1.5" />
-    <rect height="6" rx="1.2" width="6" x="1.5" y="8.5" />
-    <rect height="6" rx="1.2" width="6" x="8.5" y="8.5" />
-  </svg>
-)
-
-export const DensityCompactIcon = () => (
-  <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect height="3.5" rx="0.8" width="3.5" x="1.5" y="1.5" />
-    <rect height="3.5" rx="0.8" width="3.5" x="6.25" y="1.5" />
-    <rect height="3.5" rx="0.8" width="3.5" x="11" y="1.5" />
-    <rect height="3.5" rx="0.8" width="3.5" x="1.5" y="6.25" />
-    <rect height="3.5" rx="0.8" width="3.5" x="6.25" y="6.25" />
-    <rect height="3.5" rx="0.8" width="3.5" x="11" y="6.25" />
-    <rect height="3.5" rx="0.8" width="3.5" x="1.5" y="11" />
-    <rect height="3.5" rx="0.8" width="3.5" x="6.25" y="11" />
-    <rect height="3.5" rx="0.8" width="3.5" x="11" y="11" />
-  </svg>
-)
-
-
 export const HighlightIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="m10.5 2.5 3 3-6.8 6.8H3.2V8.8zM2.5 13.5h11" />
@@ -87,22 +50,6 @@ export const ChevronLeftIcon = () => (
 export const ChevronRightIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M9 5l7 7-7 7" />
-  </svg>
-)
-
-export const ListComfortableIcon = () => (
-  <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect height="3.5" rx="0.8" width="13" x="1.5" y="2" />
-    <rect height="3.5" rx="0.8" width="13" x="1.5" y="10.5" />
-  </svg>
-)
-
-export const ListCompactIcon = () => (
-  <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect height="1.6" rx="0.5" width="13" x="1.5" y="2" />
-    <rect height="1.6" rx="0.5" width="13" x="1.5" y="5" />
-    <rect height="1.6" rx="0.5" width="13" x="1.5" y="8" />
-    <rect height="1.6" rx="0.5" width="13" x="1.5" y="11" />
   </svg>
 )
 

@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { Card, } from "@/components/ui/card";
@@ -60,7 +60,8 @@ export const BookshelvesPage = () => {
   // The target outlives `removeOpen` so the dialog copy holds still while it fades out.
   const [removeTarget, setRemoveTarget] = useState<BookshelfSummary | null>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
-  const [addingBookshelf, setAddingBookshelf] = useState(false);
+  const { state } = useLocation();
+  const [addingBookshelf, setAddingBookshelf] = useState(state?.addShelf === true);
   const [creatingBookshelf, setCreatingBookshelf] = useState(false);
   const addBookshelfButtonRef = useRef<HTMLButtonElement>(null);
   const newBookshelfNameRef = useRef<HTMLInputElement>(null);
@@ -100,10 +101,9 @@ export const BookshelvesPage = () => {
     return nextBookshelves;
   };
 
-  const openNewBookshelfForm = () => {
-    flushSync(() => setAddingBookshelf(true));
-    newBookshelfNameRef.current?.focus();
-  };
+  useEffect(() => {
+    if (addingBookshelf && !loading) newBookshelfNameRef.current?.focus();
+  }, [addingBookshelf, loading]);
 
   const closeNewBookshelfForm = () => {
     flushSync(() => {
@@ -451,7 +451,7 @@ export const BookshelvesPage = () => {
           ) : (
             <Button
               className="settings-bookshelf-add"
-              onClick={openNewBookshelfForm}
+              onClick={() => setAddingBookshelf(true)}
               ref={addBookshelfButtonRef}
               type="button"
               variant="outline"

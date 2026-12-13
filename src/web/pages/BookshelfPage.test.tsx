@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { ThemeProvider } from "../hooks/use-theme";
 import { api } from "../lib/api";
 import { BookshelfPage } from "./BookshelfPage";
 
@@ -42,7 +43,11 @@ async function showLibrary(count: number, path = "/?shelf=a") {
     libraryBookCount: count,
   });
   await act(async () => {
-    root.render(<MemoryRouter initialEntries={[path]}><BookshelfPage /></MemoryRouter>);
+    root.render(
+      <MemoryRouter initialEntries={[path]}>
+        <ThemeProvider><BookshelfPage /></ThemeProvider>
+      </MemoryRouter>,
+    );
   });
 }
 
@@ -57,7 +62,7 @@ test("first launch offers import and restore without controls for an empty colle
   await showLibrary(0);
   expect(document.body.textContent).toContain("Choose EPUBs");
   expect(document.body.textContent).toContain("Restore from backup");
-  expect(document.querySelector('#library-search, .sidebar-item-count, [aria-label="Sort by"]')).toBeNull();
+  expect(document.querySelector('#library-search, .sidebar-item-count, [aria-label="Sort books"]')).toBeNull();
   await pickFiles('input[accept^=".zip"]', new File([""], "books.zip"));
   expect(document.body.textContent).toContain("Replace your library with this backup?");
   expect(document.body.textContent).toContain("books.zip");
@@ -85,4 +90,31 @@ test("an empty search offers a way to clear filters", async () => {
   await showLibrary(2, "/?shelf=a&q=missing");
   expect(document.body.textContent).toContain("No matching books");
   expect(document.body.textContent).toContain("Clear filters");
+});
+
+test("shelf navigation and reading status each have one independent selection", async () => {
+  await showLibrary(2, "/?shelf=a&q=lost");
+  const active = (area: string) =>
+    Array.from(document.querySelectorAll(`${area} [aria-pressed=true]`), (el) => el.textContent);
+  const click = async (selector: string) => {
+    const button = document.querySelector<HTMLButtonElement>(selector);
+    if (!button) throw new Error(`Missing ${selector}`);
+    await act(async () => button.click());
+  };
+
+  expect(active(".bookshelf-sidebar-content")).toEqual(["Fiction0"]);
+  await click(".reading-filters button:nth-child(2)");
+  await click('.sidebar-item[title="All books"]');
+  expect(active(".bookshelf-sidebar-content")).toEqual(["All books2"]);
+  expect(active(".reading-filters")).toEqual(["Reading 0"]);
+  expect(api.listBooks).toHaveBeenLastCalledWith(
+    expect.objectContaining({ query: "lost", readStatus: "reading", bookshelfId: null }),
+  );
+
+  await click(".sidebar-toggle");
+  expect(document.querySelector(".bookshelf-sidebar-content")).toBeNull();
+  expect(document.querySelector('[aria-label="View and density"]')).toBeTruthy();
+  await click(".sidebar-toggle");
+  expect(active(".bookshelf-sidebar-content")).toEqual(["All books2"]);
+  expect(active(".reading-filters")).toEqual(["Reading 0"]);
 });

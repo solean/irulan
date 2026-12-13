@@ -8,17 +8,14 @@ import {
 } from "react-router-dom";
 import {
   LibraryBig,
-  Monitor,
-  Moon,
   MoreHorizontal,
   Settings2,
-  Sun,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
 import { OVERLAY_EXIT_MS, usePresence } from "../hooks/use-presence";
-import { useTheme } from "../hooks/use-theme";
+import { ThemeButtons } from "../components/theme-buttons";
 import { BookIcon } from "../components/icons";
 import { DatabaseRecoveryNotice } from "../components/database-recovery-notice";
 import { scrollContentToTop } from "../lib/navigation";
@@ -32,7 +29,6 @@ const getFocusableMenuItems = (container: HTMLElement | null) =>
 
 const AppMenu = () => {
   const location = useLocation();
-  const { setThemePreference, themePreference } = useTheme();
   const [open, setOpen] = useState(false);
   const presence = usePresence(open, OVERLAY_EXIT_MS);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -144,38 +140,7 @@ const AppMenu = () => {
 
           <div aria-label="Theme" className="app-menu-theme-row" role="group">
             <span className="app-menu-theme-label">Theme</span>
-            <div className="app-menu-theme-toggle">
-              <button
-                aria-checked={themePreference === "system"}
-                aria-label="Use system theme"
-                className={cn("app-menu-theme-button", themePreference === "system" && "active")}
-                onClick={() => setThemePreference("system")}
-                role="menuitemradio"
-                type="button"
-              >
-                <Monitor aria-hidden="true" />
-              </button>
-              <button
-                aria-checked={themePreference === "light"}
-                aria-label="Use light mode"
-                className={cn("app-menu-theme-button", themePreference === "light" && "active")}
-                onClick={() => setThemePreference("light")}
-                role="menuitemradio"
-                type="button"
-              >
-                <Sun aria-hidden="true" />
-              </button>
-              <button
-                aria-checked={themePreference === "dark"}
-                aria-label="Use dark mode"
-                className={cn("app-menu-theme-button", themePreference === "dark" && "active")}
-                onClick={() => setThemePreference("dark")}
-                role="menuitemradio"
-                type="button"
-              >
-                <Moon aria-hidden="true" />
-              </button>
-            </div>
+            <ThemeButtons inMenu />
           </div>
         </div>
       ) : null}
@@ -231,22 +196,24 @@ export const Shell = () => {
         Skip to content
       </a>
       <div className="app-shell">
-        <header className="main-header">
-          <div className="main-header-inner">
-            <Link aria-label="Irulan home" className="main-header-home" to="/">
-              <span className="main-header-brand-icon" aria-hidden="true">
-                <BookIcon />
-              </span>
-              <span className="main-header-brand-name">irulan</span>
-            </Link>
-            <div className="header-spacer" />
-            <div aria-label="App controls" className="main-header-actions" role="group">
-              <AppMenu />
+        {location.pathname !== "/" && (
+          <header className="main-header">
+            <div className="main-header-inner">
+              <Link aria-label="Irulan home" className="main-header-home" to="/">
+                <span className="main-header-brand-icon" aria-hidden="true">
+                  <BookIcon />
+                </span>
+                <span className="main-header-brand-name">irulan</span>
+              </Link>
+              <div className="header-spacer" />
+              <div aria-label="App controls" className="main-header-actions" role="group">
+                <AppMenu />
+              </div>
             </div>
-          </div>
-        </header>
+          </header>
+        )}
         <main className="content" id="content">
-          <h1 className="sr-only">{pageTitle}</h1>
+          {location.pathname !== "/" && <h1 className="sr-only">{pageTitle}</h1>}
           <DatabaseRecoveryNotice />
           <Outlet />
         </main>
