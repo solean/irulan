@@ -26,6 +26,7 @@
 /* ─── Bookshelf layout (sidebar + main) ─── */
 
 .bookshelf-layout {
+  --sidebar-header-inset: 20px;
   display: grid;
   grid-template-columns: clamp(212px, 16vw, 248px) minmax(0, 1fr);
   transition: grid-template-columns 200ms var(--ease-out), opacity 160ms ease;
@@ -47,13 +48,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px 0 20px;
+  padding: 0 14px 0 var(--sidebar-header-inset);
   min-height: 68px;
   color: var(--text-secondary);
 }
 
-.electron-shell .bookshelf-sidebar-header {
-  padding-left: 90px;
+.electron-shell .bookshelf-layout {
+  --sidebar-header-inset: 90px;
 }
 
 .bookshelf-layout-minimized .bookshelf-sidebar-header {
@@ -61,6 +62,12 @@
   z-index: 1;
   top: 0;
   left: 0;
+}
+
+/* Electron combines drag regions across overlapping elements. Keep the
+   toolbar and empty-library drag strip outside the 28px expand button. */
+.bookshelf-layout-minimized :is(.bookshelf-main-header, .library-drag-strip) {
+  margin-left: calc(var(--sidebar-header-inset) + 28px + 14px);
 }
 
 .bookshelf-layout:not(.bookshelf-layout-minimized) .bookshelf-sidebar {
@@ -226,14 +233,6 @@
 
   .bookshelf-main-scroll:has(> .books-grid) {
     padding-inline: calc(clamp(14px, 2vw, 32px) - 11px);
-  }
-
-  .bookshelf-layout-minimized .bookshelf-main-header {
-    padding-left: 40px;
-  }
-
-  .electron-shell .bookshelf-layout-minimized .bookshelf-main-header {
-    padding-left: 112px;
   }
 
   /* The list pane scrolls both ways, so the table's own horizontal scroller
