@@ -49,6 +49,7 @@ import {
   SortIcon,
 } from "./icons";
 import { DropdownMenu } from "radix-ui";
+import { RecentReads } from "./recent-reads";
 import { ThemeButtons } from "./theme-buttons";
 
 export type ReadStatusFilter = "all" | ReadStatus;
@@ -580,6 +581,9 @@ export function BookshelfSidebar({
             </div>
             {bookshelves.map((shelf) => renderShelf(shelf.id, shelf.name, shelf.bookCount, shelf.kindleEmail))}
           </div>
+          {libraryBookCount > 0 && (
+            <RecentReads key={libraryBookCount} bookshelfId={activeBookshelfId} />
+          )}
           <footer className="sidebar-footer">
             <Link className="sidebar-item" to="/bookshelves">
               <SlidersHorizontal aria-hidden="true" /> Manage shelves
