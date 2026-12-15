@@ -47,6 +47,7 @@
         "drizzle-kit": "^0.31.10",
         "electron": "^41.3.0",
         "electron-builder": "^26.8.1",
+        "entities": "7.0.1",
         "esbuild": "^0.28.0",
         "happy-dom": "^20.11.2",
         "jszip": "^3.10.1",
