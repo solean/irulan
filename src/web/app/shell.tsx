@@ -4,6 +4,7 @@ import {
   Link,
   Outlet,
   useLocation,
+  useNavigate,
   useSearchParams,
 } from "react-router-dom";
 import {
@@ -153,6 +154,20 @@ export const Shell = () => {
   const [searchParams] = useSearchParams();
   const isPopout = searchParams.get("popout") === "1";
 
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (isPopout || location.pathname === "/settings") return;
+    const openSettings = (event: KeyboardEvent) => {
+      if (event.key !== "," || !event.metaKey || event.shiftKey || event.altKey || event.ctrlKey ||
+          event.defaultPrevented || document.querySelector('[role="dialog"],[role="alertdialog"]')) return;
+      event.preventDefault();
+      navigate("/settings");
+    };
+    window.addEventListener("keydown", openSettings);
+    return () => window.removeEventListener("keydown", openSettings);
+  }, [isPopout, location.pathname, navigate]);
+
   // The #content pane persists across client-side navigations, so moving from
   // a scrolled-down page into a book detail would land partway down the new
   // page. Reset to the top whenever the path changes (search-only changes,
@@ -213,7 +228,7 @@ export const Shell = () => {
           </header>
         )}
         <main className="content" id="content">
-          {location.pathname !== "/" && <h1 className="sr-only">{pageTitle}</h1>}
+          {location.pathname !== "/" && location.pathname !== "/settings" && <h1 className="sr-only">{pageTitle}</h1>}
           <DatabaseRecoveryNotice />
           <Outlet />
         </main>

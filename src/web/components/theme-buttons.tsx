@@ -8,7 +8,7 @@ const options = [
   { value: "dark", label: "Use dark mode", Icon: Moon },
 ] as const;
 
-export function ThemeButtons({ inMenu = false }: { inMenu?: boolean }) {
+export function ThemeButtons({ inMenu = false, showLabels = false }: { inMenu?: boolean; showLabels?: boolean }) {
   const { themePreference, setThemePreference } = useTheme();
   return (
     <div aria-label="Appearance" className="app-menu-theme-toggle" role="group">
@@ -27,6 +27,7 @@ export function ThemeButtons({ inMenu = false }: { inMenu?: boolean }) {
             type="button"
           >
             <Icon aria-hidden="true" />
+            {showLabels && (value === "system" ? "System" : value === "light" ? "Light" : "Dark")}
           </button>
         );
       })}
