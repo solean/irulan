@@ -40,6 +40,8 @@ import {
   BookshelfList,
   BookshelfSidebar,
   BookshelfSkeleton,
+  BookshelfViewMenu,
+  ReadingFilters,
   BOOKSHELF_SORT_OPTIONS,
   DEFAULT_BOOKSHELF_SORT,
   EMPTY_STATUS_COUNTS,
@@ -52,15 +54,8 @@ import {
   type BookshelfSortKey,
   type ReadStatusFilter,
 } from "../components/bookshelf";
-import {
-  DensityComfortableIcon,
-  DensityCompactIcon,
-  GridIcon,
-  ListComfortableIcon,
-  ListCompactIcon,
-  ListIcon,
-  UploadIcon,
-} from "../components/icons";
+import { Plus, Search } from "lucide-react";
+import { UploadIcon } from "../components/icons";
 import { BookActionMenu, type OverflowMenuItem } from "../components/menus";
 import {
   DeleteBookModal,
@@ -114,7 +109,6 @@ export const BookshelfPage = () => {
   const [statusFilter, setStatusFilter] = useState<ReadStatusFilter>("all");
   const [books, setBooks] = useState<BookSummary[]>([]);
   const [matchingBookCount, setMatchingBookCount] = useState(0);
-  const [shelfBookCount, setShelfBookCount] = useState(0);
   const [statusCounts, setStatusCounts] =
     useState<Record<ReadStatusFilter, number>>(EMPTY_STATUS_COUNTS);
   const [pageOffset, setPageOffset] = useState(0);
@@ -154,7 +148,6 @@ export const BookshelfPage = () => {
   const latestBooksRequest = useRef(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
-  const [listScrolled, setListScrolled] = useState(false);
   const flashMessage = (location.state as { message?: string } | null)?.message ?? null;
 
   const requestedBookshelfId = searchParams.get("shelf");
@@ -197,7 +190,6 @@ export const BookshelfPage = () => {
       if (shelfList.bookshelves.length === 0) {
         setBooks([]);
         setMatchingBookCount(0);
-        setShelfBookCount(0);
         setStatusCounts(EMPTY_STATUS_COUNTS);
         setPageOffset(0);
         setLoading(false);
@@ -250,7 +242,6 @@ export const BookshelfPage = () => {
 
       setBooks(nextPage.books);
       setMatchingBookCount(nextPage.total);
-      setShelfBookCount(nextPage.unfilteredTotal);
       setStatusCounts(nextPage.statusCounts);
     } catch (requestError) {
       if (requestId !== latestBooksRequest.current) {
@@ -766,151 +757,96 @@ export const BookshelfPage = () => {
           activeBookshelfId={activeBookshelfId}
           bookshelves={bookshelves}
           libraryBookCount={libraryBookCount}
-          statusFilter={statusFilter}
-          statusCounts={statusCounts}
           minimized={isSidebarMinimized}
           onSelectBookshelf={onSelectBookshelf}
-          onChangeStatusFilter={onChangeStatusFilter}
           onToggleMinimized={onToggleSidebarMinimized}
         />
 
-        <div aria-busy={loading} className="bookshelf-main stack-lg">
-          {hasLoadedBookshelves && libraryBookCount > 0 && (
-          <div
-            className={cn(
-              "bookshelf-main-head stack-lg",
-              listScrolled && "bookshelf-main-head-scrolled",
-            )}
-          >
-          <header className="bookshelf-main-header">
-            <div className="bookshelf-main-heading">
-              <h1 className="page-title">
-                {activeBookshelfId === ALL_BOOKSHELVES_ID
-                  ? "All books"
-                  : activeBookshelf?.name ?? "Bookshelf"}
-              </h1>
-              <p className="bookshelf-main-subtitle">
-                {numberFormatter.format(shelfBookCount)}
-                {shelfBookCount === 1 ? " book" : " books"}
-                {showingFilteredResults
-                  ? ` \u00b7 ${numberFormatter.format(matchingBookCount)} shown`
-                  : ""}
-              </p>
-            </div>
-            <div className="bookshelf-header-actions">
-              <Button
-                disabled={uploading || !canImportBooks}
-                onClick={() => setIsImportModalOpen(true)}
-                type="button"
-              >
-                {uploading ? "Importing\u2026" : "Add EPUBs"}
-              </Button>
-            </div>
-          </header>
-
-        <section className="toolbar">
-          <div className="searchbox">
-            <Input
-              aria-label="Search library"
-              autoComplete="off"
-              id="library-search"
-              inputMode="search"
-              name="library_search"
-              ref={searchInputRef}
-              onChange={(event) => {
-                const nextValue = event.currentTarget.value;
-                setQuery(nextValue);
-                setPageOffset(0);
-                startTransition(() => {
-                  const nextParams = new URLSearchParams(searchParams);
-                  if (nextValue) {
-                    nextParams.set("q", nextValue);
-                  } else {
-                    nextParams.delete("q");
-                  }
-                  if (activeBookshelfId) {
-                    nextParams.set("shelf", activeBookshelfId);
-                  }
-                  setSearchParams(nextParams);
-                });
-              }}
-              placeholder={"Search by title, author\u2026"}
-              type="search"
-              value={query}
-            />
-          </div>
-          <div className="toolbar-actions">
-            <Select
-              value={bookshelfSort.key}
-              onValueChange={(value) => onSelectBookshelfSort(value as BookshelfSortKey)}
-            >
-              <SelectTrigger
-                aria-label="Sort books"
-                className="bookshelf-sort-trigger"
-              >
-                <span className="bookshelf-sort-eyebrow">Sort</span>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {BOOKSHELF_SORT_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <div aria-label="Bookshelf view" className="view-toggle" role="group">
-              <button
-                aria-pressed={view === "grid"}
-                className={cn("view-toggle-button", view === "grid" && "active")}
-                onClick={() => onChangeView("grid")}
-                type="button"
-              >
-                <GridIcon />
-                Grid
-              </button>
-              <button
-                aria-pressed={view === "list"}
-                className={cn("view-toggle-button", view === "list" && "active")}
-                onClick={() => onChangeView("list")}
-                type="button"
-              >
-                <ListIcon />
-                List
-              </button>
-            </div>
-            <div
-              aria-label={view === "grid" ? "Grid density" : "List density"}
-              className="view-toggle density-toggle"
-              role="group"
-            >
-              <button
-                aria-pressed={density === "comfortable"}
-                className={cn("view-toggle-button", density === "comfortable" && "active")}
-                onClick={() => onChangeDensity("comfortable")}
-                title="Comfortable density"
-                type="button"
-              >
-                {view === "list" ? <ListComfortableIcon /> : <DensityComfortableIcon />}
-              </button>
-              <button
-                aria-pressed={density === "compact"}
-                className={cn("view-toggle-button", density === "compact" && "active")}
-                onClick={() => onChangeDensity("compact")}
-                title="Compact density"
-                type="button"
-              >
-                {view === "list" ? <ListCompactIcon /> : <DensityCompactIcon />}
-              </button>
-            </div>
-          </div>
-        </section>
-          </div>
+        <div aria-busy={loading} className="bookshelf-main">
+          {hasLoadedBookshelves && libraryBookCount > 0 ? (
+            <header className="bookshelf-main-head">
+              <div className="bookshelf-main-header">
+                <h1 className="page-title" title={shelfLabel}>{shelfLabel}</h1>
+                <div className="library-search">
+                  <Search aria-hidden="true" size={15} />
+                  <Input
+                    aria-label="Search library"
+                    autoComplete="off"
+                    id="library-search"
+                    inputMode="search"
+                    name="library_search"
+                    ref={searchInputRef}
+                    onChange={(event) => {
+                      const nextValue = event.currentTarget.value;
+                      setQuery(nextValue);
+                      setPageOffset(0);
+                      startTransition(() => {
+                        const nextParams = new URLSearchParams(searchParams);
+                        if (nextValue) {
+                          nextParams.set("q", nextValue);
+                        } else {
+                          nextParams.delete("q");
+                        }
+                        if (activeBookshelfId) {
+                          nextParams.set("shelf", activeBookshelfId);
+                        }
+                        setSearchParams(nextParams);
+                      });
+                    }}
+                    placeholder="Search by title or author"
+                    type="search"
+                    value={query}
+                  />
+                </div>
+                <Button
+                  disabled={uploading || !canImportBooks}
+                  onClick={() => setIsImportModalOpen(true)}
+                  type="button"
+                >
+                  <Plus aria-hidden="true" />
+                  {uploading ? "Importing…" : "Add EPUBs"}
+                </Button>
+              </div>
+              <div className="library-controls">
+                <ReadingFilters
+                  counts={statusCounts}
+                  onChange={onChangeStatusFilter}
+                  status={statusFilter}
+                />
+                <div className="library-display-options">
+                  <Select
+                    value={bookshelfSort.key}
+                    onValueChange={(value) => onSelectBookshelfSort(value as BookshelfSortKey)}
+                  >
+                    <SelectTrigger
+                      aria-label="Sort books"
+                      className="bookshelf-sort-trigger"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BOOKSHELF_SORT_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <BookshelfViewMenu
+                    density={density}
+                    onChangeDensity={onChangeDensity}
+                    onChangeView={onChangeView}
+                    view={view}
+                  />
+                </div>
+              </div>
+            </header>
+          ) : (
+            <div aria-hidden="true" className="library-drag-strip" />
           )}
           {restoreDialog}
           <div
             className="bookshelf-main-scroll stack-lg"
-            onScroll={(event) => setListScrolled(event.currentTarget.scrollTop > 0)}
             ref={listScrollRef}
           >
         {error ? <p className="inline-error">{error}</p> : null}

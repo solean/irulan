@@ -40,6 +40,7 @@ import { getBookHref } from "../lib/navigation";
 import { navigateWithCoverTransition } from "../lib/view-transition";
 import { BookCover, BookMetadataStrip } from "./book";
 import {
+  Book, Check, ChevronDown, LayoutGrid, LibraryBig, List, Plus, Settings2, SlidersHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -47,6 +48,9 @@ import {
   MoreIcon,
   SortIcon,
 } from "./icons";
+import { DropdownMenu } from "radix-ui";
+import { ThemeButtons } from "./theme-buttons";
+
 export type ReadStatusFilter = "all" | ReadStatus;
 export type BookshelfSortKey = BookSortKey;
 export type BookshelfSort = {
@@ -517,134 +521,139 @@ type BookshelfSidebarProps = {
   activeBookshelfId: string | null;
   bookshelves: BookshelfSummary[];
   libraryBookCount: number;
-  statusFilter: ReadStatusFilter;
-  statusCounts: Record<ReadStatusFilter, number>;
   minimized: boolean;
   onSelectBookshelf: (bookshelfId: string) => void;
-  onChangeStatusFilter: (status: ReadStatusFilter) => void;
   onToggleMinimized: () => void;
 };
 
-type SidebarItemProps = {
-  active: boolean;
-  count?: number;
-  label: string;
-  onSelect: () => void;
-  title?: string;
-  variant?: "library" | "status";
-  statusKey?: ReadStatusFilter;
-};
-
-const SidebarItem = ({
-  active,
-  count,
-  label,
-  onSelect,
-  title,
-  variant = "library",
-  statusKey,
-}: SidebarItemProps) => (
-  <button
-    aria-pressed={active}
-    className={cn(
-      "sidebar-item",
-      `sidebar-item-${variant}`,
-      statusKey && `sidebar-item-status-${statusKey}`,
-      active && "active",
-    )}
-    onClick={onSelect}
-    title={title}
-    type="button"
-  >
-    {variant === "status" && statusKey && statusKey !== "all" ? (
-      <span aria-hidden="true" className={cn("sidebar-item-dot", `sidebar-item-dot-${statusKey}`)} />
-    ) : null}
-    <span className="sidebar-item-name">{label}</span>
-    {count !== undefined && <span className="sidebar-item-count">{numberFormatter.format(count)}</span>}
-  </button>
-);
-
-export const BookshelfSidebar = ({
+export function BookshelfSidebar({
   activeBookshelfId,
   bookshelves,
   libraryBookCount,
-  statusFilter,
-  statusCounts,
   minimized,
   onSelectBookshelf,
-  onChangeStatusFilter,
   onToggleMinimized,
-}: BookshelfSidebarProps) => (
-  <aside
-    aria-label="Library navigation"
-    className={cn("bookshelf-sidebar", minimized && "bookshelf-sidebar-minimized")}
-  >
-    <div className="bookshelf-sidebar-header">
-      <Button
-        aria-expanded={!minimized}
-        aria-label={minimized ? "Expand sidebar" : "Minimize sidebar"}
-        className="sidebar-toggle"
-        onClick={onToggleMinimized}
-        size="icon-sm"
-        title={minimized ? "Expand sidebar" : "Minimize sidebar"}
-        type="button"
-        variant="ghost"
-      >
-        <span aria-hidden="true" className="sidebar-toggle-icon">
-          <PanelLeftClose className="sidebar-toggle-icon-minimize" />
-          <PanelLeftOpen className="sidebar-toggle-icon-expand" />
-        </span>
-      </Button>
-    </div>
-
-    <div
-      aria-hidden={minimized}
-      className="bookshelf-sidebar-content-shell"
-      inert={minimized ? true : undefined}
+}: BookshelfSidebarProps) {
+  const renderShelf = (id: string, name: string, count: number, email?: string | null) => (
+    <button
+      aria-pressed={activeBookshelfId === id}
+      className="sidebar-item"
+      key={id}
+      onClick={() => onSelectBookshelf(id)}
+      title={email ? `${name} · ${email}` : name}
+      type="button"
     >
-      <div className="bookshelf-sidebar-content">
-        <section className="sidebar-section">
-          <h2 className="sidebar-section-title">Library</h2>
-          <div className="sidebar-list" role="group">
-            <SidebarItem
-              active={activeBookshelfId === ALL_BOOKSHELVES_ID}
-              count={libraryBookCount || undefined}
-              label="All books"
-              onSelect={() => onSelectBookshelf(ALL_BOOKSHELVES_ID)}
-            />
-            {bookshelves.map((bookshelf) => (
-              <SidebarItem
-                active={activeBookshelfId === bookshelf.id}
-                count={libraryBookCount ? bookshelf.bookCount : undefined}
-                key={bookshelf.id}
-                label={bookshelf.name}
-                onSelect={() => onSelectBookshelf(bookshelf.id)}
-                title={bookshelf.kindleEmail ?? undefined}
-              />
-            ))}
-          </div>
-        </section>
+      {id === ALL_BOOKSHELVES_ID ? <LibraryBig aria-hidden="true" /> : <Book aria-hidden="true" />}
+      <span className="sidebar-item-name">{name}</span>
+      {libraryBookCount > 0 && <span className="sidebar-item-count">{numberFormatter.format(count)}</span>}
+    </button>
+  );
 
-        {libraryBookCount > 0 && (
-        <section className="sidebar-section">
-          <h2 className="sidebar-section-title">Status</h2>
-          <div className="sidebar-list" role="radiogroup">
-            {READ_STATUS_FILTER_OPTIONS.map((option) => (
-              <SidebarItem
-                active={statusFilter === option.value}
-                count={statusCounts[option.value]}
-                key={option.value}
-                label={option.label}
-                onSelect={() => onChangeStatusFilter(option.value)}
-                variant="status"
-                statusKey={option.value}
-              />
-            ))}
-          </div>
-        </section>
-        )}
+  return (
+    <aside aria-label="Library navigation" className="bookshelf-sidebar">
+      <div className="bookshelf-sidebar-header">
+        {!minimized && <span className="main-header-brand-name">irulan</span>}
+        <Button
+          aria-expanded={!minimized}
+          aria-label={minimized ? "Expand sidebar" : "Minimize sidebar"}
+          className="sidebar-toggle"
+          onClick={onToggleMinimized}
+          size="icon-sm"
+          title={minimized ? "Expand sidebar" : "Minimize sidebar"}
+          type="button"
+          variant="ghost"
+        >
+          {minimized ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
+        </Button>
       </div>
-    </div>
-  </aside>
-);
+      {!minimized && (
+        <>
+          <div className="bookshelf-sidebar-content">
+            {renderShelf(ALL_BOOKSHELVES_ID, "All books", libraryBookCount)}
+            <div className="sidebar-section-title">
+              Bookshelves
+              <Button asChild size="icon-sm" variant="ghost">
+                <Link aria-label="Add shelf" state={{ addShelf: true }} title="Add shelf" to="/bookshelves">
+                  <Plus aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+            {bookshelves.map((shelf) => renderShelf(shelf.id, shelf.name, shelf.bookCount, shelf.kindleEmail))}
+          </div>
+          <footer className="sidebar-footer">
+            <Link className="sidebar-item" to="/bookshelves">
+              <SlidersHorizontal aria-hidden="true" /> Manage shelves
+            </Link>
+            <div className="sidebar-settings">
+              <Link className="sidebar-item" to="/settings"><Settings2 aria-hidden="true" /> Settings</Link>
+              <ThemeButtons />
+            </div>
+          </footer>
+        </>
+      )}
+    </aside>
+  );
+}
 
+export function ReadingFilters({ status, counts, onChange }: {
+  status: ReadStatusFilter;
+  counts: Record<ReadStatusFilter, number>;
+  onChange: (status: ReadStatusFilter) => void;
+}) {
+  return (
+    <div aria-label="Reading status" className="reading-filters" role="group">
+      {READ_STATUS_FILTER_OPTIONS.map(({ value, label }) => (
+        <button
+          aria-pressed={status === value}
+          key={value}
+          onClick={() => onChange(value)}
+          type="button"
+        >
+          {label} <span>{numberFormatter.format(counts[value])}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ViewOption({ value, label }: { value: string; label: string }) {
+  return (
+    <DropdownMenu.RadioItem className="overflow-menu-item" value={value}>
+      {label}
+      <DropdownMenu.ItemIndicator><Check aria-hidden="true" size={15} /></DropdownMenu.ItemIndicator>
+    </DropdownMenu.RadioItem>
+  );
+}
+
+export function BookshelfViewMenu({ view, density, onChangeView, onChangeDensity }: {
+  view: BookshelfView;
+  density: BookshelfDensity;
+  onChangeView: (view: BookshelfView) => void;
+  onChangeDensity: (density: BookshelfDensity) => void;
+}) {
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <Button aria-label="View and density" title="View and density" type="button" variant="ghost">
+          {view === "grid" ? <LayoutGrid aria-hidden="true" /> : <List aria-hidden="true" />}
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" className="overflow-menu-popover library-view-menu" sideOffset={6}>
+          <DropdownMenu.Label>View</DropdownMenu.Label>
+          <DropdownMenu.RadioGroup aria-label="View" value={view} onValueChange={(value) => onChangeView(value as BookshelfView)}>
+            <ViewOption label="Grid" value="grid" />
+            <ViewOption label="List" value="list" />
+          </DropdownMenu.RadioGroup>
+          <DropdownMenu.Separator className="app-menu-separator" />
+          <DropdownMenu.Label>Density</DropdownMenu.Label>
+          <DropdownMenu.RadioGroup aria-label="Density" value={density} onValueChange={(value) => onChangeDensity(value as BookshelfDensity)}>
+            <ViewOption label="Comfortable" value="comfortable" />
+            <ViewOption label="Compact" value="compact" />
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
