@@ -70,6 +70,7 @@ import {
   resolveReaderTextRange,
   serializeReaderViewportLocation,
 } from "../lib/reader-location";
+import { notifyReaderOpened } from "../lib/reader-events";
 import { getReaderShortcutAction, READER_SHORTCUT_BEHAVIOR } from "../lib/reader-shortcuts";
 import {
   DEFAULT_READER_FONT,
@@ -650,6 +651,7 @@ export const ReaderPage = () => {
       if (requestId !== latestReaderRequest.current) return;
       savedProgressRef.current = savedProgress;
       setReader(nextReader);
+      notifyReaderOpened();
     } catch (requestError) {
       if (requestId === latestReaderRequest.current) {
         setError(requestError instanceof Error ? requestError.message : "Could not load this EPUB.");

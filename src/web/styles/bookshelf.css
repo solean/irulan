@@ -150,6 +150,52 @@
   margin-left: auto;
 }
 
+.bookshelf-sidebar-content:has(+ .recent-reads) {
+  flex: 0 1 auto;
+}
+
+.recent-reads {
+  flex: none;
+  margin-bottom: auto;
+  padding: 4px 12px 12px;
+}
+
+.recent-reads .sidebar-section-title {
+  margin-top: 0;
+}
+
+.recent-reads .sidebar-item {
+  padding-block: 6px;
+}
+
+.recent-reads .book-cover {
+  flex: none;
+  width: 28px;
+  border-radius: 3px;
+}
+
+.recent-reads .book-cover-fallback span:only-child {
+  font-size: 16px;
+}
+
+.recent-read-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+.recent-read-copy > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.recent-read-copy strong {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
 .sidebar-footer {
   padding: 10px 12px 14px;
   border-top: 1px solid var(--border-default);
