@@ -34,6 +34,7 @@ import {
   formatDate,
   formatDisplayTitle,
   formatRelative,
+  formatShelfDate,
   numberFormatter,
 } from "../lib/format";
 import { getBookHref } from "../lib/navigation";
@@ -152,24 +153,30 @@ export const SkeletonLine = ({ className = "" }: { className?: string }) => (
   <Skeleton aria-hidden="true" className={`skeleton-line${className ? ` ${className}` : ""}`} />
 );
 
-export const BookshelfSkeleton = ({ view }: { view: BookshelfView }) => {
+const ListColumns = ({ showFilename }: { showFilename: boolean }) => (
+  <colgroup>
+    <col className="books-table-col-title" />
+    <col className="books-table-col-author" />
+    {showFilename && <col className="books-table-col-file" />}
+    <col className="books-table-col-status" />
+    <col className="books-table-col-date" />
+    <col className="books-table-col-size" />
+  </colgroup>
+);
+
+export const BookshelfSkeleton = ({ view, showFilename }: { view: BookshelfView; showFilename: boolean }) => {
   if (view === "list") {
     return (
       <section aria-hidden="true" className="books-table-shell books-table-skeleton">
         <Table className="books-table">
-          <colgroup>
-            <col className="books-table-col-title" />
-            <col className="books-table-col-author" />
-            <col className="books-table-col-file" />
-            <col className="books-table-col-date" />
-            <col className="books-table-col-size" />
-          </colgroup>
+          <ListColumns showFilename={showFilename} />
           <TableHeader className="[&_tr]:border-0">
             <TableRow className="books-table-row border-0">
               <TableHead scope="col">Title</TableHead>
               <TableHead scope="col">Author</TableHead>
-              <TableHead scope="col">File</TableHead>
-              <TableHead scope="col">Imported</TableHead>
+              {showFilename && <TableHead scope="col">Filename</TableHead>}
+              <TableHead scope="col">Status</TableHead>
+              <TableHead scope="col">Added</TableHead>
               <TableHead className="books-table-size-cell" scope="col">
                 Size
               </TableHead>
@@ -200,6 +207,7 @@ export const BookshelfSkeleton = ({ view }: { view: BookshelfView }) => {
                 <TableCell>
                   <SkeletonLine className="skeleton-line-medium" />
                 </TableCell>
+                {showFilename && <TableCell><SkeletonLine className="skeleton-line-medium" /></TableCell>}
                 <TableCell className="books-table-size-cell">
                   <SkeletonLine className="skeleton-line-small" />
                 </TableCell>
@@ -344,6 +352,7 @@ export const BookshelfGrid = ({
 };
 
 type BookshelfListProps = {
+  showFilename: boolean;
   books: BookSummary[];
   bookshelfId?: string | null;
   density: BookshelfDensity;
@@ -378,6 +387,7 @@ const BookshelfSortButton = ({
 };
 
 export const BookshelfList = ({
+  showFilename,
   books,
   bookshelfId,
   density,
@@ -398,13 +408,7 @@ export const BookshelfList = ({
       className={cn("books-table-shell", `books-table-shell-${density}`)}
     >
       <Table className={cn("books-table", `books-table-${density}`)}>
-        <colgroup>
-          <col className="books-table-col-title" />
-          <col className="books-table-col-author" />
-          <col className="books-table-col-file" />
-          <col className="books-table-col-date" />
-          <col className="books-table-col-size" />
-        </colgroup>
+        <ListColumns showFilename={showFilename} />
         <TableHeader className="[&_tr]:border-0">
           <TableRow className="books-table-row border-0">
             <TableHead aria-sort={getAriaSort(sort, "title")} scope="col">
@@ -423,13 +427,13 @@ export const BookshelfList = ({
                 sortKey="author"
               />
             </TableHead>
-            <TableHead aria-sort={getAriaSort(sort, "sourceFilename")} scope="col">
-              <BookshelfSortButton
-                label="File"
-                onChangeSort={onChangeSort}
-                sort={sort}
-                sortKey="sourceFilename"
-              />
+            {showFilename && (
+              <TableHead aria-sort={getAriaSort(sort, "sourceFilename")} scope="col">
+                <BookshelfSortButton label="Filename" onChangeSort={onChangeSort} sort={sort} sortKey="sourceFilename" />
+              </TableHead>
+            )}
+            <TableHead aria-sort={getAriaSort(sort, "readStatus")} scope="col">
+              <BookshelfSortButton label="Status" onChangeSort={onChangeSort} sort={sort} sortKey="readStatus" />
             </TableHead>
             <TableHead aria-sort={getAriaSort(sort, dateKey)} scope="col">
               <BookshelfSortButton
@@ -438,7 +442,7 @@ export const BookshelfList = ({
                     ? "Finished"
                     : dateKey === "lastOpenedAt"
                       ? "Opened"
-                      : "Imported"
+                      : "Added"
                 }
                 onChangeSort={onChangeSort}
                 sort={sort}
@@ -489,7 +493,6 @@ export const BookshelfList = ({
                     >
                       {formatDisplayTitle(book.title)}
                     </Link>
-                    <BookMetadataStrip book={book} filledStarsOnly />
                   </div>
                 </div>
               </TableCell>
@@ -498,13 +501,16 @@ export const BookshelfList = ({
                   {book.author}
                 </span>
               </TableCell>
+              {showFilename && (
+                <TableCell>
+                  <span className="books-table-text" title={book.sourceFilename}>{book.sourceFilename}</span>
+                </TableCell>
+              )}
+              <TableCell><BookMetadataStrip book={book} filledStarsOnly plainStatus /></TableCell>
               <TableCell>
-                <span className="books-table-text" title={book.sourceFilename}>
-                  {book.sourceFilename}
+                <span className="books-table-date" title={formatDate(book[dateKey])}>
+                  {formatShelfDate(book[dateKey])}
                 </span>
-              </TableCell>
-              <TableCell>
-                <span className="books-table-text">{formatDate(book[dateKey])}</span>
               </TableCell>
               <TableCell className="books-table-size-cell">
                 <span className="books-table-text">{formatBytes(book.fileSizeBytes)}</span>
@@ -625,7 +631,11 @@ function ViewOption({ value, label }: { value: string; label: string }) {
   );
 }
 
-export function BookshelfViewMenu({ view, density, onChangeView, onChangeDensity }: {
+export function BookshelfViewMenu({
+  view, density, onChangeView, onChangeDensity, showFilename, onChangeFilename,
+}: {
+  showFilename: boolean;
+  onChangeFilename: (show: boolean) => void;
   view: BookshelfView;
   density: BookshelfDensity;
   onChangeView: (view: BookshelfView) => void;
@@ -652,6 +662,16 @@ export function BookshelfViewMenu({ view, density, onChangeView, onChangeDensity
             <ViewOption label="Comfortable" value="comfortable" />
             <ViewOption label="Compact" value="compact" />
           </DropdownMenu.RadioGroup>
+          {view === "list" && (
+            <>
+              <DropdownMenu.Separator className="app-menu-separator" />
+              <DropdownMenu.CheckboxItem className="overflow-menu-item"
+                checked={showFilename} onCheckedChange={onChangeFilename}>
+                Show filename
+                <DropdownMenu.ItemIndicator><Check aria-hidden="true" size={15} /></DropdownMenu.ItemIndicator>
+              </DropdownMenu.CheckboxItem>
+            </>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

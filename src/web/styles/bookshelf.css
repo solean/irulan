@@ -839,30 +839,56 @@
   background: var(--bg-surface);
 }
 
-/* Date and size are short values that must never truncate, so their columns are
-   sized to fit them; the file column takes whatever title and author leave. */
+/* Flexible text columns absorb long titles and filenames. Reserve enough
+   room for status, dates with a year and right-aligned file sizes. */
 .books-table {
   width: 100%;
-  min-width: 760px;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
 }
 
-.books-table-col-title {
-  width: 36%;
+.books-table-col-author {
+  width: 23%;
 }
 
-.books-table-col-author {
-  width: 20%;
+.books-table:has(.books-table-col-file) .books-table-col-author {
+  width: 18%;
+}
+
+.books-table-col-file {
+  width: 16%;
+}
+
+.books-table-col-status {
+  width: 100px;
 }
 
 .books-table-col-date {
-  width: 176px;
+  width: 120px;
 }
 
 .books-table-col-size {
-  width: 88px;
+  width: 96px;
+}
+
+.books-table .book-user-meta {
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  gap: 3px;
+}
+
+.books-table [data-status="reading"] {
+  color: var(--accent);
+}
+
+.books-table-date {
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
 }
 
 .books-table th,
@@ -874,12 +900,9 @@
 }
 
 .books-table th {
-  font-family: var(--font-serif);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 500;
-  color: var(--text-tertiary);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
+  color: var(--text-secondary);
 }
 
 .books-table tbody tr:last-child td {
@@ -902,8 +925,8 @@
   width: 100%;
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 4px;
   padding: 0;
   border: none;
   background: transparent;
@@ -955,7 +978,7 @@
 
 .books-table-cover {
   display: block;
-  width: 40px;
+  width: 34px;
   flex-shrink: 0;
 }
 
@@ -987,7 +1010,12 @@
   text-align: right;
 }
 
+.books-table-size-cell .books-table-sort-button {
+  justify-content: flex-end;
+}
+
 .books-table-size-cell .books-table-text {
+  white-space: normal;
   color: var(--text-primary);
 }
 
@@ -1012,12 +1040,6 @@
 
 .books-table-compact .books-table-title-stack {
   gap: 0;
-}
-
-/* Hide the secondary meta strip (status + rating) inline-stacked under the title
-   in compact mode — the row needs to stay single-line height. */
-.books-table-compact .books-table-title-stack .book-user-meta {
-  display: none;
 }
 
 .books-table-compact th {

@@ -100,6 +100,7 @@ export const BookshelfPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [view, setView] = useState<BookshelfView>(() => getStoredBookshelfView() ?? "grid");
+  const [showFilename, setShowFilename] = useState(false);
   const [density, setDensity] = useState<BookshelfDensity>(
     () => getStoredBookshelfDensity() ?? "comfortable",
   );
@@ -833,6 +834,8 @@ export const BookshelfPage = () => {
                     </SelectContent>
                   </Select>
                   <BookshelfViewMenu
+                    showFilename={showFilename}
+                    onChangeFilename={setShowFilename}
                     density={density}
                     onChangeDensity={onChangeDensity}
                     onChangeView={onChangeView}
@@ -852,7 +855,7 @@ export const BookshelfPage = () => {
         {error ? <p className="inline-error">{error}</p> : null}
 
         {showInitialBookshelfSkeleton ? (
-          <BookshelfSkeleton view={view} />
+          <BookshelfSkeleton showFilename={showFilename} view={view} />
         ) : emptyLibrary ? (
           <section className="empty-state first-import">
             <h1 className="page-title">Add your first book</h1>
@@ -910,6 +913,7 @@ export const BookshelfPage = () => {
           </section>
         ) : view === "list" ? (
           <BookshelfList
+            showFilename={showFilename}
             books={books}
             bookshelfId={activeBookshelfId}
             density={density}

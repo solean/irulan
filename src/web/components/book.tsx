@@ -138,12 +138,16 @@ export const RatingStars = ({
 export const BookMetadataStrip = ({
   book,
   filledStarsOnly = false,
+  plainStatus = false,
 }: {
   book: BookSummary;
   filledStarsOnly?: boolean;
+  plainStatus?: boolean;
 }) => (
   <span className="book-user-meta">
-    <ReadStatusBadge status={book.readStatus} />
+    {plainStatus ? (
+      <span data-status={book.readStatus}>{READ_STATUS_LABELS[book.readStatus]}</span>
+    ) : <ReadStatusBadge status={book.readStatus} />}
     {book.rating ? (
       <RatingStars compact rating={book.rating} filledOnly={filledStarsOnly} />
     ) : null}
