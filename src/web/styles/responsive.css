@@ -209,8 +209,6 @@
 
   .toast,
   .reader-end-card,
-  .settings-bookshelf-row,
-  .settings-bookshelf-create,
   .history-row-new,
   .book-card-shell-new {
     translate: none !important;
