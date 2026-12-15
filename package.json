@@ -5,6 +5,7 @@
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
+    "kindle:probe": "esbuild src/kindle-probe/main.ts --bundle --platform=node --target=node24 --format=cjs --external:electron --outfile=node_modules/.cache/irulan-kindle-probe.cjs && electron node_modules/.cache/irulan-kindle-probe.cjs",
     "dev": "concurrently -k -n server,web -c cyan,magenta \"bun run dev:server\" \"bun run dev:web\"",
     "dev:server": "node --watch --import tsx --env-file=.env src/server/index.ts",
     "dev:web": "bunx --bun vite",
@@ -66,6 +67,7 @@
     "drizzle-kit": "^0.31.10",
     "electron": "^41.3.0",
     "electron-builder": "^26.8.1",
+    "entities": "7.0.1",
     "esbuild": "^0.28.0",
     "happy-dom": "^20.11.2",
     "jszip": "^3.10.1",

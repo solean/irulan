@@ -94,6 +94,38 @@ To send books to Kindle:
 
 SMTP success only confirms the email was accepted by your SMTP server. Amazon may still reject it afterward if the sender is not approved.
 
+### Read-only Kindle position probe (macOS)
+
+This standalone experiment uses the desktop library and an unofficial Amazon.com
+interface. It supports personal documents archived through Send to Kindle.
+Sync the Kindle over Wi-Fi first. List previous deliveries, then run the probe
+with the number of the book you want to check.
+
+```sh
+bun run kindle:probe --list
+bun run kindle:probe 1
+```
+
+Confirm the title and sign in directly in the Amazon window. This registers
+**Irulan Probe** as a Kindle for iOS device. Each run that completes registration
+adds a device. Remove it afterward in Amazon’s Manage Your Content and Devices.
+The registration grants access to personal documents. The probe keeps device
+keys in memory and uses only GET requests after registration. It never updates
+reading progress, sends books, or starts the Irulan server.
+
+The probe looks for a matching title and asks you to choose between duplicates.
+A new device can see an incomplete list. If the title is missing, the probe
+waits for Amazon's refresh interval (normally five minutes, up to ten) and tries
+once more. The result shows Amazon's most recent and furthest byte offsets
+separately. For a recent position it downloads that personal document to memory
+and tries to find a unique passage in the original EPUB. Byte offsets are
+internal to the converted book and differ from the Kindle's displayed location.
+The last uploaded position may lag behind an open or offline reader.
+
+The Amazon client and MOBI decoder adapt parts of
+[BookBridge 7.17.0](https://github.com/cporcellijr/bookbridge/tree/v7.17.0)
+under its [MIT license](src/kindle-probe/BookBridge.LICENSE).
+
 ## Data Layout
 
 Local app data is stored under:
