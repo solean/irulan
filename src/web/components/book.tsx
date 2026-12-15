@@ -244,61 +244,34 @@ export const BookMetadataEditor = ({
   saving,
   onChange,
 }: BookMetadataEditorProps) => (
-  <div className="reading-card">
-    <div className="reading-card-header">
-      <div className="send-card-title">
-        <span>Book metadata</span>
-      </div>
-      {saving ? (
-        <span aria-live="polite" className="reading-card-state">
-          Saving{"\u2026"}
-        </span>
-      ) : null}
-    </div>
-
-    <div className="reading-controls">
-      <div className="reading-control">
-        <Label className="reading-control-label" id="read-status-label">
-          Read status
-        </Label>
+  <>
+    <div className="detail-row">
+      <Label id="read-status-label">Status</Label>
+      <div className="status-control">
         <Select
           disabled={saving}
           onValueChange={(value) => onChange({ readStatus: value as ReadStatus })}
           value={book.readStatus}
         >
-          <SelectTrigger
-            aria-labelledby="read-status-label"
-            className="read-status-trigger"
-          >
+          <SelectTrigger aria-labelledby="read-status-label" className="read-status-trigger">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {READ_STATUS_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
+              <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
             ))}
           </SelectContent>
         </Select>
-      </div>
-
-      <div className="reading-control">
-        <Label className="reading-control-label">Rating</Label>
-        <RatingControl
-          disabled={saving}
-          onChange={(rating) => onChange({ rating })}
-          rating={book.rating}
-        />
+        <span aria-live="polite">{saving ? "Saving…" : ""}</span>
       </div>
     </div>
-
-    {error ? (
-      <p aria-live="polite" className="inline-error metadata-error">
-        {error}
-      </p>
-    ) : null}
-  </div>
-)
+    <div className="detail-row">
+      <span>My rating</span>
+      <RatingControl disabled={saving} onChange={(rating) => onChange({ rating })} rating={book.rating} />
+    </div>
+    {error ? <p aria-live="polite" className="inline-error">{error}</p> : null}
+  </>
+);
 
 const PlaceholderCover = ({ title }: { title: string }) => (
   <div className="book-cover-fallback" aria-hidden="true">

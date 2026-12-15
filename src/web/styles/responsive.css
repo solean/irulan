@@ -140,10 +140,6 @@
     padding: 18px;
   }
 
-  .detail-hero::before {
-    display: none;
-  }
-
   .detail-cover-clickable {
     margin: 0 auto;
   }
@@ -152,36 +148,12 @@
     align-items: flex-start;
   }
 
-  .detail-sticky-bar {
-    padding: 6px 16px;
-  }
-
-  .detail-sticky-bar-inner {
-    padding: 8px 10px;
-  }
-
-  .detail-sticky-author {
-    display: none;
-  }
-
   .send-card-actions [data-slot="button"] {
     flex: 1 1 160px;
   }
 
-  .reading-controls {
-    grid-template-columns: 1fr;
-  }
-
   .rating-control {
     justify-content: space-between;
-  }
-
-  .danger-zone-content {
-    align-items: stretch;
-  }
-
-  .danger-zone-content [data-slot="button"] {
-    width: 100%;
   }
 
   .reader-shell {
@@ -335,7 +307,6 @@
 
   /* Elements that travel on state change: jump to the end state. */
   .book-card-action-trigger,
-  .detail-sticky-bar,
   .bookshelf-sidebar-content,
   .bookshelf-sidebar-minimized .bookshelf-sidebar-content,
   .import-dropzone-active {

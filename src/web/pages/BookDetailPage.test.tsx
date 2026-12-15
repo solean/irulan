@@ -20,7 +20,9 @@ vi.mock("../lib/api", () => {
   };
   return {
     api: {
-      getBook: async () => book,
+      getBook: async () => ({ ...book, readStatus: "reading" }),
+      getReaderProgress: vi.fn().mockResolvedValue(null),
+      deleteBook: vi.fn(),
       getSettings: async () => ({ smtp: { configured: true } }),
       getDeliveries: async () => [],
       listBookshelves: async () => ({ bookshelves: [a, b, c] }),
@@ -61,13 +63,20 @@ const find = <T extends HTMLElement>(selector: string) => {
 };
 const click = (selector: string) => act(async () => find(selector).click());
 const moveTo = async (id: string) => {
+  if (find('[aria-controls="delivery-panel"]').getAttribute("aria-expanded") === "true") {
+    await click(panel);
+  }
+  await click('[aria-label="Edit bookshelves"]');
   await click('[name="bookshelf_a"]');
   await click(`[name="bookshelf_${id}"]`);
   await click(".inline-actions button");
+  await click(panel);
 };
+const panel = '[aria-controls="delivery-panel"]';
 const send = ".send-card-actions button";
 
 test("shows SMTP acceptance with a warning if history could not be updated", async () => {
+  await click(panel);
   const now = new Date().toISOString();
   vi.mocked(api.sendBook).mockResolvedValueOnce({
     id: "receipt", status: "sent", historySaved: false, bookshelfId: "a",
@@ -82,6 +91,7 @@ test("shows SMTP acceptance with a warning if history could not be updated", asy
 });
 
 test("uses the newly saved shelf for both the displayed address and delivery", async () => {
+  await click(panel);
   expect(find(".send-recipient-email").textContent).toBe("first@example.com");
   await moveTo("b");
   expect(find(".send-recipient-email").textContent).toBe("second@example.com");
@@ -98,6 +108,7 @@ test("requires an address when the new shelf has none", async () => {
 });
 
 test("keeps an explicitly entered address when moving shelves", async () => {
+  await click(panel);
   await click(".send-recipient-edit");
   const input = find<HTMLInputElement>("#recipient-email");
   await act(async () => {
@@ -108,4 +119,51 @@ test("keeps an explicitly entered address when moving shelves", async () => {
   await moveTo("b");
   await click(send);
   expect(api.sendBook).toHaveBeenCalledWith("book", "custom@example.com", "b");
+});
+
+test("both read actions use the dedicated reader and preserve the shelf", async () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  try {
+    expect(find(".detail-actions button").textContent).toBe("Read");
+    vi.mocked(api.getReaderProgress).mockResolvedValueOnce({
+      sectionHref: "chapter.xhtml", offset: 20, prefix: "", suffix: "", textVersion: 1,
+    });
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(find(".detail-actions button").textContent).toBe("Continue reading");
+    await click(".detail-actions button");
+    await click(".detail-cover-clickable");
+    expect(open).toHaveBeenCalledTimes(2);
+    for (const [url] of open.mock.calls) expect(url).toBe("/books/book/read?shelf=a&popout=1");
+    expect(find("a").getAttribute("href")).toBe("/?shelf=a");
+  } finally {
+    open.mockRestore();
+  }
+});
+
+test("delivery opens and closes without sending", async () => {
+  expect(find("#delivery-panel").hidden).toBe(true);
+  await click(panel);
+  expect(find("#delivery-panel").hidden).toBe(false);
+  await click('[aria-label="Close delivery"]');
+  expect(find("#delivery-panel").hidden).toBe(true);
+  expect(api.sendBook).not.toHaveBeenCalled();
+});
+
+test("cancelling membership changes restores the saved selection", async () => {
+  await click('[aria-label="Edit bookshelves"]');
+  await click('[name="bookshelf_b"]');
+  await click(".inline-actions button:nth-child(2)");
+  await click('[aria-label="Edit bookshelves"]');
+  expect(find<HTMLInputElement>('[name="bookshelf_b"]').checked).toBe(false);
+});
+
+test("choosing Delete book requires confirmation", async () => {
+  await act(async () => {
+    find('[aria-label="Book actions"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  await click('[role="menuitem"]');
+  expect(find('[role="alertdialog"]').textContent).toContain("Dune");
+  expect(api.deleteBook).not.toHaveBeenCalled();
+  await click(".confirm-modal-actions button");
+  expect(api.deleteBook).not.toHaveBeenCalled();
 });
