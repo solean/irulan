@@ -142,8 +142,6 @@
   --error-ink: #D18377;
 
   --header-backdrop: rgba(21, 16, 11, 0.82);
-  --cover-gradient-from: var(--bg-elevated);
-  --cover-gradient-to: rgba(196, 154, 90, 0.24);
   --skeleton-base: rgba(241, 226, 201, 0.08);
   --skeleton-highlight: rgba(241, 226, 201, 0.15);
 }
@@ -189,8 +187,6 @@
   --error-ink: #9B4A3F;
 
   --header-backdrop: rgba(246, 244, 238, 0.9);
-  --cover-gradient-from: var(--bg-elevated);
-  --cover-gradient-to: rgba(168, 121, 66, 0.12);
   --skeleton-base: rgba(52, 39, 25, 0.05);
   --skeleton-highlight: rgba(52, 39, 25, 0.09);
 }

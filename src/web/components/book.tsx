@@ -273,11 +273,21 @@ export const BookMetadataEditor = ({
   </>
 );
 
-const PlaceholderCover = ({ title }: { title: string }) => (
-  <div className="book-cover-fallback" aria-hidden="true">
-    <span>{title.trim().charAt(0).toUpperCase() || "B"}</span>
-  </div>
-);
+const jacketColors = ["#3e505d", "#65463c", "#3b554c", "#614556", "#505268"];
+
+function PlaceholderCover({ book }: { book: BookSummary }) {
+  let hash = 0;
+  for (const char of book.title + book.author) {
+    hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0;
+  }
+  return (
+    <div aria-hidden="true" className="book-cover-fallback"
+      style={{ backgroundColor: jacketColors[hash % jacketColors.length] }}>
+      <span>{book.title}</span>
+      <small>{book.author}</small>
+    </div>
+  );
+}
 
 export const BookCover = ({
   book,
@@ -288,20 +298,24 @@ export const BookCover = ({
   large?: boolean;
   /** Marks this cover as a shared-element target; see lib/view-transition. */
   transitionId?: string;
-}) => (
-  <div className={`book-cover ${large ? "book-cover-large" : ""}`} data-cover-transition={transitionId}>
-    {book.coverUrl ? (
-      <img
-        alt=""
-        aria-hidden="true"
-        className="book-cover-image"
-        src={book.coverUrl}
-        width={large ? 280 : 160}
-        height={large ? 420 : 240}
-        loading={large ? "eager" : "lazy"}
-      />
-    ) : (
-      <PlaceholderCover title={book.title} />
-    )}
-  </div>
-)
+}) => {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  return (
+    <div className={cn("book-cover", large && "book-cover-large")} data-cover-transition={transitionId}>
+      {book.coverUrl && book.coverUrl !== failedUrl ? (
+        <img
+          alt=""
+          aria-hidden="true"
+          className="book-cover-image"
+          src={book.coverUrl}
+          width={large ? 280 : 160}
+          height={large ? 420 : 240}
+          loading={large ? "eager" : "lazy"}
+          onError={() => setFailedUrl(book.coverUrl)}
+        />
+      ) : (
+        <PlaceholderCover book={book} />
+      )}
+    </div>
+  );
+};

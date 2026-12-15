@@ -40,7 +40,7 @@ import { getBookHref } from "../lib/navigation";
 import { navigateWithCoverTransition } from "../lib/view-transition";
 import { BookCover, BookMetadataStrip } from "./book";
 import {
-  Book, Check, ChevronDown, LayoutGrid, LibraryBig, List, Plus, Settings2, SlidersHorizontal,
+  Book, BookOpen, Check, ChevronDown, LayoutGrid, LibraryBig, List, Plus, Settings2, SlidersHorizontal, Star,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -267,17 +267,21 @@ export const BookshelfGrid = ({
     className={cn("books-grid", `books-grid-${density}`)}
   >
     {books.map((book) => {
-      // Surface the date the shelf is ordered by; other sorts fall back to
-      // when the book was added.
       const cardDate =
         sortKey === "finishedAt"
           ? { label: "Finished", value: book.finishedAt }
           : sortKey === "lastOpenedAt"
             ? { label: "Opened", value: book.lastOpenedAt }
             : sortKey === "importedAt"
-              ? null
-              : { label: "Added", value: book.importedAt };
+              ? { label: "Added", value: book.importedAt }
+              : null;
       const cardDateRelative = cardDate ? formatRelative(cardDate.value) : null;
+      const reading = book.readStatus === "reading";
+      const accessibleName = [
+        `Open ${book.title} by ${book.author}`,
+        reading && "Reading",
+        book.rating && `${book.rating} out of 5 stars`,
+      ].filter(Boolean).join(", ");
       const displayTitle = formatDisplayTitle(book.title);
       const reveal = revealBookIds?.has(book.id) ?? false;
       // Stagger in grid order, capped so a big import doesn't drag on.
@@ -291,7 +295,7 @@ export const BookshelfGrid = ({
           style={revealStyle}
         >
           <Link
-            aria-label={`Open ${book.title} by ${book.author}`}
+            aria-label={accessibleName}
             className="book-card"
             onClick={(event) => {
               const href = getBookHref(book.id, bookshelfId);
@@ -302,20 +306,24 @@ export const BookshelfGrid = ({
             to={getBookHref(book.id, bookshelfId)}
             title={book.title}
           >
-            <div className="book-cover-wrap">
-              <BookCover book={book} transitionId={book.id} />
-              {book.readStatus === "reading" ? (
-                <span aria-hidden="true" className="book-cover-progress" />
-              ) : null}
-            </div>
+            <BookCover book={book} transitionId={book.id} />
             <div className="book-card-copy stack-xs">
-              <strong className="book-title" title={book.title}>
-                {displayTitle}
-              </strong>
+              <div className="book-caption">
+                {reading && (
+                  <span className="book-reading-mark" title="Reading">
+                    <BookOpen aria-hidden="true" size={14} />
+                  </span>
+                )}
+                <strong className="book-title" title={book.title}>{displayTitle}</strong>
+                {book.rating !== null && (
+                  <span className="book-score" title={`${book.rating} out of 5 stars`}>
+                    <Star aria-hidden="true" size={12} fill="currentColor" />{book.rating}
+                  </span>
+                )}
+              </div>
               <span className="book-author" title={book.author}>
                 {book.author}
               </span>
-              <BookMetadataStrip book={book} filledStarsOnly />
               {cardDate && cardDateRelative ? (
                 <span className="book-meta" title={formatDate(cardDate.value)}>
                   {`${cardDate.label} ${cardDateRelative}`}
