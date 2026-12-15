@@ -1,4 +1,4 @@
-import { BookOpen, Download, ExternalLink, Mail, RotateCcw } from "lucide-react";
+import { ChevronRight, Download, ExternalLink, RotateCcw } from "lucide-react";
 import type { FormEvent } from "react";
 import {
   useEffect,
@@ -6,10 +6,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ThemeButtons } from "../components/theme-buttons";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -27,7 +27,7 @@ import type {
 } from "../../shared/types";
 import { ArrowLeftIcon } from "../components/icons";
 import { useLibraryRestore } from "../hooks/use-library-restore";
-import { Pill } from "../components/pill";
+import { scrollContentToTop } from "../lib/navigation";
 import { SettingsSkeleton } from "../components/skeletons";
 import { useDocumentTitle } from "../hooks/use-document-title";
 import { useToast } from "../hooks/use-toast";
@@ -57,6 +57,10 @@ const toSmtpFormState = (smtp: SettingsPayload["smtp"]): SmtpFormState => ({
 export const SettingsPage = () => {
   useDocumentTitle("Settings \u2014 Irulan");
   const toast = useToast();
+  const { hash } = useLocation();
+  const [editing, setEditing] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
 
@@ -77,6 +81,24 @@ export const SettingsPage = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [backingUp, setBackingUp] = useState(false);
   const { restoring, chooseBackup, restoreDialog } = useLibraryRestore(backingUp || savingSmtp);
+
+  useEffect(() => {
+    if (loading) return;
+    if (editing) {
+      scrollContentToTop();
+      document.getElementById("smtp-host")?.focus();
+    } else if (returnFocus.current) {
+      returnFocus.current = false;
+      editButton.current?.focus();
+    } else if (hash === "#library-backup") {
+      document.getElementById("library-backup")?.focus();
+    }
+  }, [editing, loading, hash]);
+
+  const closeEditor = () => {
+    returnFocus.current = true;
+    setEditing(false);
+  };
 
   const loadSettings = useEffectEvent(async () => {
     setLoading(true);
@@ -111,9 +133,10 @@ export const SettingsPage = () => {
 
   const onSaveSmtp = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (savingSmtp || restoring || backingUp) return;
     setSavingSmtp(true);
 
-    const nextPort = Number.parseInt(smtpForm.port.trim(), 10);
+    const nextPort = Number(smtpForm.port);
     if (!Number.isInteger(nextPort) || nextPort < 1 || nextPort > 65535) {
       setSavingSmtp(false);
       toast({
@@ -136,6 +159,7 @@ export const SettingsPage = () => {
       });
       setSettings(payload);
       setSmtpForm(toSmtpFormState(payload.smtp));
+      closeEditor();
       toast({
         title: "SMTP settings saved",
         description: payload.smtp.configured
@@ -191,7 +215,7 @@ export const SettingsPage = () => {
   const smtpConfigured = Boolean(settings?.smtp.configured);
   const smtpSender = settings?.smtp.from.trim() || null;
   const kindleDestinationCount = bookshelves.filter((bookshelf) => bookshelf.kindleEmail?.trim()).length;
-  const normalizedSmtpPort = Number.parseInt(smtpForm.port.trim(), 10);
+  const normalizedSmtpPort = Number(smtpForm.port);
   const smtpDirty = Boolean(
     settings &&
       (smtpForm.host.trim() !== settings.smtp.host ||
@@ -203,37 +227,22 @@ export const SettingsPage = () => {
         smtpForm.from.trim() !== settings.smtp.from),
   );
 
-  return (
-    <div className="page page-narrow settings-page">
-      <Button asChild className="backlink" size="sm" variant="ghost">
-        <Link to="/">
-          <ArrowLeftIcon />
-          Back to bookshelf
-        </Link>
-      </Button>
+  const busy = backingUp || restoring || savingSmtp;
+  const cancelEdit = () => {
+    if (settings) setSmtpForm(toSmtpFormState(settings.smtp));
+    closeEditor();
+  };
 
-      {loadError ? <p className="inline-error">{loadError}</p> : null}
-
-      <section className="settings-intro" aria-labelledby="kindle-settings-title">
-        <h2 className="page-title" id="kindle-settings-title">Send to Kindle</h2>
-        <p>Configure email delivery so you can send EPUBs to your Kindle.</p>
-      </section>
-
-      <Card className="panel settings-mail-panel">
-        <div className="stack-xs">
-          <div className="section-heading">
-            <h2>Mail connection</h2>
-            <Pill dot tone={smtpConfigured ? "success" : "danger"}>
-              {smtpConfigured ? "Configured" : "Not configured"}
-            </Pill>
-          </div>
-          <p className="lede">
-            Use the SMTP settings from your mail provider.
-          </p>
-        </div>
-
+  if (editing) {
+    return (
+      <div className="page page-narrow settings-page">
+        <Button className="backlink" disabled={savingSmtp} onClick={cancelEdit} size="sm" variant="ghost">
+          <ArrowLeftIcon /> Settings
+        </Button>
+        <h1 className="page-title">Mail connection</h1>
+        <p className="settings-help">Use your email provider’s SMTP settings to send books to Kindle.</p>
         <form className="settings-mail-form" onSubmit={onSaveSmtp}>
-          <div className="settings-form-grid">
+          <fieldset className="settings-form-grid" disabled={savingSmtp}>
             <div className="stack-xs">
               <Label className="field-label" htmlFor="smtp-host">
                 SMTP host
@@ -265,8 +274,11 @@ export const SettingsPage = () => {
                   setSmtpForm((current) => ({ ...current, port: value }));
                 }}
                 placeholder="587"
+                type="number"
+                required
+                min={1}
+                max={65535}
                 spellCheck={false}
-                type="text"
                 value={smtpForm.port}
               />
             </div>
@@ -284,7 +296,7 @@ export const SettingsPage = () => {
                   <SelectValue placeholder="Choose a security mode" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="false">STARTTLS or opportunistic TLS</SelectItem>
+                  <SelectItem value="false">STARTTLS if available</SelectItem>
                   <SelectItem value="true">Direct TLS / SSL</SelectItem>
                 </SelectContent>
               </Select>
@@ -325,7 +337,7 @@ export const SettingsPage = () => {
                 type="email"
                 value={smtpForm.from}
               />
-              <p className="settings-help" id="smtp-from-help">This is the address Amazon must approve.</p>
+              <p className="settings-help" id="smtp-from-help">Approve this address in your Amazon account.</p>
             </div>
             <div className="stack-xs">
               <Label className="field-label" htmlFor="smtp-password">
@@ -441,79 +453,88 @@ export const SettingsPage = () => {
                 </div>
               ) : null}
             </div>
-          </div>
-
+          </fieldset>
           <div className="settings-form-footer">
-            <p className="settings-help">
-              Leave the password blank to keep the existing credential.
-              Saving overrides environment settings for this library.
-            </p>
-            <Button disabled={savingSmtp || restoring || !settings || !smtpDirty} type="submit">
+            <Button disabled={busy || !settings || !smtpDirty} type="submit">
               {savingSmtp ? "Saving…" : "Save changes"}
             </Button>
+            <Button disabled={savingSmtp} onClick={cancelEdit} type="button" variant="outline">Cancel</Button>
+            <p className="settings-help">Saving overrides environment settings for this library.</p>
           </div>
         </form>
-      </Card>
 
-      <section aria-labelledby="amazon-sender-title" className="settings-action-row settings-amazon-row">
-        <Mail aria-hidden="true" className="settings-row-icon" />
-        <div className="settings-row-copy">
-          <h2 id="amazon-sender-title">Approve your sender in Amazon</h2>
-          <p>
-            {smtpSender ? <>Add <code>{smtpSender}</code> to your approved senders.</> : "Save a sender address above, then add it to your approved senders in Amazon."}
-          </p>
-          <details className="settings-disclosure">
-            <summary>View instructions</summary>
+        <details className="settings-disclosure">
+          <summary>How to approve a sender in Amazon</summary>
+          {smtpSender && <p>Approve <strong>{smtpSender}</strong> in Amazon.</p>}
             <ol className="smtp-amazon-guide-list">
               <li>In Amazon, open <strong>Manage Your Content and Devices &gt; Preferences &gt; Personal Document Settings</strong>.</li>
               <li>Add your saved sender address to the <strong>Approved Personal Document E-mail List</strong>.</li>
               <li>Find your Kindle email address and save it on a bookshelf, then send a test from that bookshelf.</li>
             </ol>
             <p className="settings-help">Approval happens in Amazon. A saved mail connection does not verify approval or guarantee delivery.</p>
-          </details>
-        </div>
-        <Button asChild variant="outline">
           <a href="https://www.amazon.com/sendtokindle/email" rel="noreferrer" target="_blank">
-            Open Amazon’s guide <ExternalLink aria-hidden="true" />
+            Open Amazon’s guide <ExternalLink aria-hidden="true" size={14} />
           </a>
-        </Button>
+        </details>
+        <details className="settings-disclosure">
+          <summary>Troubleshoot delivery</summary>
+          <p>Check the port, security mode and any app password your provider requires.
+            Confirm Amazon has approved the sender and the shelf has the right Kindle address.
+            Mail server acceptance does not guarantee Amazon delivery.</p>
+        </details>
+        <Link className="destinations-link" to="/bookshelves">Manage shelf addresses <ChevronRight size={14} /></Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page page-narrow settings-page">
+      <Button asChild className="backlink" size="sm" variant="ghost">
+        <Link to="/"><ArrowLeftIcon /> Back to bookshelf</Link>
+      </Button>
+      <h1 className="page-title">Settings</h1>
+      {loadError && <p className="inline-error">{loadError}</p>}
+      <section aria-labelledby="appearance-title">
+        <h2 id="appearance-title">Appearance</h2>
+        <div className="preference-row">
+          <span>Theme</span>
+          <ThemeButtons showLabels />
+        </div>
       </section>
 
-      <section aria-labelledby="kindle-destinations-title" className="settings-action-row">
-        <BookOpen aria-hidden="true" className="settings-row-icon" />
-        <div className="settings-row-copy">
-          <h2 id="kindle-destinations-title">Kindle destinations</h2>
-          <p>{kindleDestinationCount > 0
-            ? `${numberFormatter.format(kindleDestinationCount)} ${kindleDestinationCount === 1 ? "bookshelf has" : "bookshelves have"} a Kindle address.`
-            : "Add a Kindle address to a bookshelf to start sending books."}</p>
+      <section aria-labelledby="library-backup">
+        <h2 id="library-backup" tabIndex={-1}>Library backup</h2>
+        <div className="preference-row">
+          <div>Download a backup<p>Save books, notes, settings and reading positions in a ZIP file.</p></div>
+          <Button disabled={busy} onClick={onDownloadBackup} variant="outline">
+            <Download aria-hidden="true" />{backingUp ? "Creating backup…" : "Download backup"}
+          </Button>
         </div>
-        <Button asChild variant="outline"><Link to="/bookshelves">Manage bookshelves</Link></Button>
+        <div className="preference-row">
+          <div>Restore from a backup<p>Replace this library after Irulan validates the backup.</p></div>
+          <Button disabled={busy} onClick={chooseBackup} variant="outline">
+            <RotateCcw aria-hidden="true" />{restoring ? "Restoring…" : "Restore from backup"}
+          </Button>
+        </div>
       </section>
 
-      <details className="settings-disclosure settings-troubleshooting">
-        <summary>Having trouble with delivery?</summary>
-        <p>Check your SMTP port and security mode, and whether your provider requires an app password. Confirm your sender is approved in Amazon and the bookshelf has the correct Kindle address. Your mail server accepting a message does not guarantee Amazon will deliver it.</p>
-      </details>
-
-      <section aria-labelledby="library-backup-title" className="settings-backup">
-        <div className="settings-row-copy">
-          <h2 id="library-backup-title">Library backup</h2>
-          <p>Export your books, covers, notes, and library data.</p>
-        </div>
-        <div className="settings-backup-controls">
-          <div className="settings-backup-actions">
-            <Button disabled={backingUp || restoring} onClick={() => void onDownloadBackup()} type="button" variant="outline">
-              <Download aria-hidden="true" />{backingUp ? "Creating backup…" : "Download backup"}
-            </Button>
-            <Button disabled={backingUp || restoring || savingSmtp} onClick={chooseBackup} type="button" variant="outline">
-              <RotateCcw aria-hidden="true" />{restoring ? "Restoring…" : "Restore backup"}
-            </Button>
+      <section aria-labelledby="kindle-settings-title">
+        <h2 id="kindle-settings-title">Send to Kindle</h2>
+        <div className="preference-row">
+          <div>Mail connection
+            <p>{smtpConfigured ? "Configured" : "Not configured"}{smtpSender && ` · ${smtpSender}`}</p>
           </div>
-          <p className="settings-help">Restoring replaces your current library. If validation fails, your library is kept.</p>
-
+          <Button disabled={busy || !settings} ref={editButton} onClick={() => setEditing(true)} variant="outline">
+            {smtpConfigured ? "Edit" : "Set up email"} <ChevronRight aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="preference-row">
+          <div>Kindle addresses<p>{kindleDestinationCount > 0
+            ? `${numberFormatter.format(kindleDestinationCount)} ${kindleDestinationCount === 1 ? "shelf has" : "shelves have"} a Kindle address.`
+            : "Each shelf can have its own Kindle address."}</p></div>
+          <Button asChild variant="ghost"><Link to="/bookshelves">Manage shelves <ChevronRight aria-hidden="true" /></Link></Button>
         </div>
       </section>
-
       {restoreDialog}
     </div>
   );
