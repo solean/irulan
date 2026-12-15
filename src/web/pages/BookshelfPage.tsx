@@ -11,7 +11,6 @@ import {
   useState,
 } from "react";
 import {
-  Link,
   useLocation,
   useNavigate,
   useSearchParams,
@@ -69,10 +68,7 @@ import {
   ImportTargetModal,
   SendBookModal,
 } from "../components/modals";
-import {
-  OnboardingChecklist,
-  type OnboardingStep,
-} from "../components/onboarding-checklist";
+import { useLibraryRestore } from "../hooks/use-library-restore";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
 import { useDocumentTitle } from "../hooks/use-document-title";
 import { useFileDropTarget } from "../hooks/use-file-drop-target";
@@ -92,11 +88,9 @@ import {
   getStoredBookshelfDensity,
   getStoredBookshelfSidebarMinimized,
   getStoredBookshelfView,
-  getStoredOnboardingDismissed,
   setStoredBookshelfDensity,
   setStoredBookshelfSidebarMinimized,
   setStoredBookshelfView,
-  setStoredOnboardingDismissed,
   type BookshelfDensity,
   type BookshelfView,
 } from "../lib/storage";
@@ -146,7 +140,8 @@ export const BookshelfPage = () => {
   const [hasLoadedBooks, setHasLoadedBooks] = useState(false);
   const [hasLoadedSettings, setHasLoadedSettings] = useState(false);
   const [hasLoadedBookshelves, setHasLoadedBookshelves] = useState(false);
-  const [onboardingDismissed, setOnboardingDismissed] = useState(getStoredOnboardingDismissed);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const { restoring, restoreOpen, chooseBackup, restoreDialog } = useLibraryRestore(uploading);
   const [bookActionMenu, setBookActionMenu] = useState<BookshelfContextMenuState | null>(null);
   const bookMenuPresence = usePresence(bookActionMenu, OVERLAY_EXIT_MS);
   const bookMenu = bookMenuPresence.value;
@@ -588,7 +583,7 @@ export const BookshelfPage = () => {
     void importFiles(files, bookshelfIds);
   }, [importFiles, pendingImportFiles, selectedImportBookshelfIds, uploading]);
 
-  const onDropBookshelfFiles = useEffectEvent((files: File[]) => {
+  const acceptBookshelfFiles = (files: File[]) => {
     const importableFiles = getImportableFiles(files);
     if (importableFiles.length === 0) {
       toast({
@@ -600,11 +595,11 @@ export const BookshelfPage = () => {
     }
 
     requestImportFiles(importableFiles);
-  });
+  };
 
   const bookshelfDropTarget = useFileDropTarget({
-    enabled: !uploading && !isImportModalOpen,
-    onDropFiles: onDropBookshelfFiles,
+    enabled: !uploading && !isImportModalOpen && !isImportTargetModalOpen && !restoreOpen,
+    onDropFiles: acceptBookshelfFiles,
   });
 
   const showInitialBookshelfSkeleton = loading && !hasLoadedBooks;
@@ -613,46 +608,8 @@ export const BookshelfPage = () => {
   const pageCount = Math.max(1, Math.ceil(matchingBookCount / BOOKS_PAGE_SIZE));
   const pageStart = matchingBookCount === 0 ? 0 : pageOffset + 1;
   const pageEnd = Math.min(pageOffset + books.length, matchingBookCount);
-  const onboardingStep1Done = libraryBookCount > 0;
-  const onboardingStep2Done = Boolean(settings?.smtp.configured);
-  const onboardingStep3Done = bookshelves.some((bookshelf) => bookshelf.kindleEmail?.trim());
-  const onboardingComplete =
-    onboardingStep1Done && onboardingStep2Done && onboardingStep3Done;
-  const showOnboarding =
-    hasLoadedBookshelves && hasLoadedSettings && !onboardingComplete && !onboardingDismissed;
-  const onboardingSteps: OnboardingStep[] = [
-    {
-      id: "add-book",
-      title: "Add your first book",
-      description: "Drop EPUB files anywhere on this page, or browse to import them.",
-      done: onboardingStep1Done,
-      actionLabel: "Add EPUBs",
-      onAction: () => setIsImportModalOpen(true),
-      actionDisabled: uploading || !canImportBooks,
-    },
-    {
-      id: "smtp",
-      title: "Set up Send to Kindle",
-      description:
-        "Save your SMTP connection so Irulan can email books to your Kindle.",
-      done: onboardingStep2Done,
-      actionLabel: "Open settings",
-      onAction: () => navigate("/settings"),
-    },
-    {
-      id: "kindle-address",
-      title: "Add a Kindle address & send a test",
-      description:
-        "Give a bookshelf a Kindle email, then send a test from the bookshelves page.",
-      done: onboardingStep3Done,
-      actionLabel: "Open bookshelves",
-      onAction: () => navigate("/bookshelves"),
-    },
-  ];
-  const dismissOnboarding = () => {
-    setStoredOnboardingDismissed(true);
-    setOnboardingDismissed(true);
-  };
+  const emptyLibrary = hasLoadedBookshelves && !error && libraryBookCount === 0;
+
   const activeBookMenuItems: OverflowMenuItem[] = bookMenu
     ? [
         ...(canSendToKindleFromShelf
@@ -699,7 +656,7 @@ export const BookshelfPage = () => {
     <div
       className={cn(
         "page bookshelf-dropzone-shell",
-        showEmptyBookshelf && !showOnboarding && "bookshelf-dropzone-shell-empty",
+        showEmptyBookshelf && "bookshelf-dropzone-shell-empty",
       )}
       onDragEnter={bookshelfDropTarget.onDragEnter}
       onDragLeave={bookshelfDropTarget.onDragLeave}
@@ -818,6 +775,7 @@ export const BookshelfPage = () => {
         />
 
         <div aria-busy={loading} className="bookshelf-main stack-lg">
+          {hasLoadedBookshelves && libraryBookCount > 0 && (
           <div
             className={cn(
               "bookshelf-main-head stack-lg",
@@ -948,60 +906,53 @@ export const BookshelfPage = () => {
           </div>
         </section>
           </div>
-
+          )}
+          {restoreDialog}
           <div
             className="bookshelf-main-scroll stack-lg"
             onScroll={(event) => setListScrolled(event.currentTarget.scrollTop > 0)}
             ref={listScrollRef}
           >
-          {showOnboarding ? (
-            <OnboardingChecklist steps={onboardingSteps} onDismiss={dismissOnboarding} />
-          ) : null}
-
-          {!showOnboarding &&
-          hasLoadedSettings &&
-          activeBookshelf &&
-          !activeBookshelf.kindleEmail ? (
-            <p className="bookshelf-header-note">
-              <Link className="bookshelf-header-note-link" to="/settings">
-                Add a Kindle address
-              </Link>{" "}
-              to enable sending books from {activeBookshelf.name}.
-            </p>
-          ) : null}
-
         {error ? <p className="inline-error">{error}</p> : null}
 
         {showInitialBookshelfSkeleton ? (
           <BookshelfSkeleton view={view} />
-        ) : books.length === 0 ? (
-          <section className="empty-state empty-dropzone stack-sm">
-            <div className="empty-dropzone-icon" aria-hidden="true">
-              <UploadIcon />
-            </div>
-            <h2>{showingFilteredResults ? "No matching books" : "No books yet"}</h2>
-            {!showingFilteredResults ? (
-              <p className="empty-state-tagline">
-                Your private EPUB library {"\u2014"} read in the app, or send any book to your
-                Kindle.
-              </p>
-            ) : null}
+        ) : emptyLibrary ? (
+          <section className="empty-state first-import">
+            <h1 className="page-title">Add your first book</h1>
+            <p>Drop EPUB files anywhere in this window.</p>
+            <input
+              accept=".epub,application/epub+zip"
+              hidden
+              multiple
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (files.length) acceptBookshelfFiles(files);
+              }}
+              ref={importInputRef}
+              type="file"
+            />
+            <Button
+              disabled={uploading || restoring || !canImportBooks}
+              onClick={() => importInputRef.current?.click()}
+              type="button"
+            >
+              {uploading ? "Importing…" : "Choose EPUBs"}
+            </Button>
+            <Button disabled={uploading || restoring} onClick={chooseBackup} type="button" variant="link">
+              {restoring ? "Restoring…" : "Restore from backup"}
+            </Button>
+          </section>
+        ) : error && !books.length ? null : books.length === 0 ? (
+          <section className="empty-state stack-sm">
+            <h2>{showingFilteredResults ? "No matching books" : "This shelf is empty"}</h2>
             <p>
               {showingFilteredResults
                 ? "Try a different title, author, or status filter."
-                : "Drop .epub files anywhere on this page to add them \u2014 or use the button below."}
+                : "Drop EPUB files here or add books from your library."}
             </p>
-            {!showingFilteredResults ? (
-              <div className="empty-state-actions">
-                <Button
-                  disabled={uploading || !canImportBooks}
-                  onClick={() => setIsImportModalOpen(true)}
-                  type="button"
-                >
-                  {uploading ? "Importing\u2026" : "Add EPUBs"}
-                </Button>
-              </div>
-            ) : (
+            {showingFilteredResults && (
               <div className="empty-state-actions">
                 <Button
                   onClick={() => {

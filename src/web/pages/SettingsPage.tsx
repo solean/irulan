@@ -1,5 +1,5 @@
 import { BookOpen, Download, ExternalLink, Mail, RotateCcw } from "lucide-react";
-import type { ChangeEvent, FormEvent } from "react";
+import type { FormEvent } from "react";
 import {
   useEffect,
   useEffectEvent,
@@ -26,7 +26,7 @@ import type {
   SettingsPayload,
 } from "../../shared/types";
 import { ArrowLeftIcon } from "../components/icons";
-import { ConfirmModal } from "../components/modals";
+import { useLibraryRestore } from "../hooks/use-library-restore";
 import { Pill } from "../components/pill";
 import { SettingsSkeleton } from "../components/skeletons";
 import { useDocumentTitle } from "../hooks/use-document-title";
@@ -58,7 +58,7 @@ export const SettingsPage = () => {
   useDocumentTitle("Settings \u2014 Irulan");
   const toast = useToast();
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
-  const restoreInputRef = useRef<HTMLInputElement | null>(null);
+
 
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
   const [bookshelves, setBookshelves] = useState<BookshelfSummary[]>([]);
@@ -76,10 +76,7 @@ export const SettingsPage = () => {
   const [savingSmtp, setSavingSmtp] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [backingUp, setBackingUp] = useState(false);
-  const [restoring, setRestoring] = useState(false);
-  // The file outlives `restoreOpen` so the dialog copy holds still while it fades out.
-  const [restoreFile, setRestoreFile] = useState<File | null>(null);
-  const [restoreOpen, setRestoreOpen] = useState(false);
+  const { restoring, chooseBackup, restoreDialog } = useLibraryRestore(backingUp || savingSmtp);
 
   const loadSettings = useEffectEvent(async () => {
     setLoading(true);
@@ -184,38 +181,6 @@ export const SettingsPage = () => {
       });
     } finally {
       setBackingUp(false);
-    }
-  };
-
-  const onChooseRestoreFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
-    setRestoreFile(file);
-    setRestoreOpen(true);
-  };
-
-  const onRestoreBackup = async (file: File) => {
-    setRestoring(true);
-    try {
-      const result = await api.restoreLibraryBackup(file);
-      toast({
-        title: "Library restored",
-        description: `${numberFormatter.format(result.bookCount)} ${result.bookCount === 1 ? "book was" : "books were"} restored. Reloading the library…`,
-        variant: "success",
-      });
-      window.setTimeout(() => window.location.assign("/"), 400);
-    } catch (requestError) {
-      toast({
-        title: "Could not restore backup",
-        description:
-          requestError instanceof Error
-            ? requestError.message
-            : "The current library was left unchanged.",
-        variant: "error",
-      });
-      setRestoring(false);
-      setRestoreOpen(false);
     }
   };
 
@@ -540,35 +505,16 @@ export const SettingsPage = () => {
             <Button disabled={backingUp || restoring} onClick={() => void onDownloadBackup()} type="button" variant="outline">
               <Download aria-hidden="true" />{backingUp ? "Creating backup…" : "Download backup"}
             </Button>
-            <Button disabled={backingUp || restoring || savingSmtp} onClick={() => restoreInputRef.current?.click()} type="button" variant="outline">
+            <Button disabled={backingUp || restoring || savingSmtp} onClick={chooseBackup} type="button" variant="outline">
               <RotateCcw aria-hidden="true" />{restoring ? "Restoring…" : "Restore backup"}
             </Button>
           </div>
           <p className="settings-help">Restoring replaces your current library. If validation fails, your library is kept.</p>
-          <input accept=".zip,application/zip" aria-label="Choose library backup" className="sr-only" disabled={backingUp || restoring || savingSmtp} onChange={onChooseRestoreFile} ref={restoreInputRef} type="file" />
+
         </div>
       </section>
 
-      <ConfirmModal
-        confirmLabel="Replace library"
-        description={
-          <>
-            <strong className="font-semibold text-[var(--text-primary)]">{restoreFile?.name}</strong>{" "}
-            will replace your current library, including books, shelves, settings, bookmarks,
-            highlights, and notes. If the backup fails validation, your library is kept.
-          </>
-        }
-        destructive
-        eyebrow="Library backup"
-        onClose={() => setRestoreOpen(false)}
-        onConfirm={() => {
-          if (restoreFile) void onRestoreBackup(restoreFile);
-        }}
-        open={restoreOpen}
-        pending={restoring}
-        pendingLabel={"Restoring\u2026"}
-        title="Replace your library with this backup?"
-      />
+      {restoreDialog}
     </div>
   );
 };

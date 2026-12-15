@@ -222,15 +222,6 @@
     width: 34px;
   }
 
-  .smtp-onboarding-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .smtp-onboarding-step {
-    gap: 12px;
-    padding: 14px;
-  }
-
   .settings-bookshelf-fields {
     grid-template-columns: 1fr;
   }
