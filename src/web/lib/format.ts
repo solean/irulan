@@ -16,6 +16,17 @@ export const formatDate = (value: string | null) => {
   return dateFormatter.format(new Date(value));
 };
 
+const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const shortDateWithYear = new Intl.DateTimeFormat(undefined, {
+  month: "short", day: "numeric", year: "numeric",
+});
+
+export const formatShelfDate = (value: string | null) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  return (date.getFullYear() === new Date().getFullYear() ? shortDate : shortDateWithYear).format(date);
+};
+
 const TITLE_CASE_LOWERCASE_WORDS = new Set([
   "a",
   "an",
