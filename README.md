@@ -113,6 +113,16 @@ The registration grants access to personal documents. The probe keeps device
 keys in memory and uses only GET requests after registration. It never updates
 reading progress, sends books, or starts the Irulan server.
 
+**Registration risk.** [BookBridge disabled this integration](https://github.com/cporcellijr/bookbridge/releases/tag/v7.17.1)
+after Amazon removed devices it had registered. To test error handling offline,
+run `bun run test src/kindle-probe`. This uses simulated Amazon responses.
+
+If registration fails, the dialog and terminal show the HTTP status and any
+recognized Amazon error code and message. The probe reads up to 16 KiB of the
+error response in memory. It only displays approved diagnostic words from
+specific JSON fields. Unknown or sensitive details are withheld. No raw
+response is logged or saved, and registration is never retried automatically.
+
 The probe looks for a matching title and asks you to choose between duplicates.
 A new device can see an incomplete list. If the title is missing, the probe
 waits for Amazon's refresh interval (normally five minutes, up to ten) and tries

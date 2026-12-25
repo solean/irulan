@@ -66,11 +66,76 @@ it("only registers once and signs the three read requests without following redi
     const message = ["GET", url.pathname + url.search, rest.join(":"), "", device.adp_token].join("\n");
     expect(verify("sha256", Buffer.from(message), publicKey, Buffer.from(signature, "base64"))).toBe(true);
   }
+  mock.mockResolvedValueOnce(Response.json({ error: "InvalidToken" }, { status: 403 }));
+  await expect(reader.library()).rejects.toMatchObject({ message: "Library lookup failed (HTTP 403)." });
 });
 
-it("keeps failed sign-in responses out of errors", async () => {
-  vi.stubGlobal("fetch", async () => new Response("private information", { status: 403 }));
-  await expect(register(loginRequest(), "sensitive")).rejects.toThrow(/^Kindle registration failed \(HTTP 403\)\.$/);
+it("shows the registration status, Amazon code and reason without extra response fields or retries", async () => {
+  const mock = vi.fn().mockResolvedValue(Response.json({
+    response: { error: {
+      code: "InvalidToken", message: "Auth time of the token is expired",
+      detail: { authorization_code: "sensitive", device_private_key: "private key" },
+    } },
+    tokens: { adp_token: "sensitive" },
+  }, { status: 400 }));
+  vi.stubGlobal("fetch", mock);
+  await expect(register(loginRequest(), "sensitive")).rejects.toMatchObject({
+    message: "Kindle registration failed (HTTP 400).\nAmazon returned InvalidToken — Auth time of the token is expired",
+  });
+  expect(mock).toHaveBeenCalledTimes(1);
+});
+
+it("recognizes a top-level OAuth failure and a failure inside an HTTP success", async () => {
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ error: "invalid_grant", error_description: "Invalid authorization code." }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ response: { failure: { errorCode: "InvalidDeviceType" } } })));
+  await expect(register(loginRequest(), "sensitive")).rejects.toMatchObject({
+    message: "Kindle registration failed (HTTP 400).\nAmazon returned invalid_grant — Invalid authorization code.",
+  });
+  await expect(register(loginRequest(), "sensitive")).rejects.toMatchObject({
+    message: "Kindle registration failed.\nAmazon returned InvalidDeviceType",
+  });
+});
+
+it.each([
+  "Invalid token for person@example.org",
+  "https://www.amazon.com/ap/maplanding?openid.oa2.authorization_code=danger",
+  "Bad request\nAuthorization: Bearer secret",
+  "Invalid authorization code Login",
+  "Device registration failed for PrivateName",
+  { message: "InvalidToken" },
+])("withholds unsafe messages but preserves the error code (%#)", async message => {
+  const response = Response.json({ response: { error: { code: "BadRequest", message } } }, { status: 400 });
+  vi.stubGlobal("fetch", async () => response);
+  await expect(register(loginRequest(), "Login")).rejects.toMatchObject({
+    message: "Kindle registration failed (HTTP 400).\nAmazon returned BadRequest",
+  });
+});
+
+it("does not echo login values even when they look like symbolic errors", async () => {
+  const login = { ...loginRequest(), verifier: "InvalidToken" };
+  vi.stubGlobal("fetch", async () => Response.json({
+    error: { code: login.verifier, message: "Invalid code" },
+  }, { status: 403 }));
+  await expect(register(login, "Invalid")).rejects.toMatchObject({
+    message: "Kindle registration failed (HTTP 403).\nAmazon error details withheld for privacy.",
+  });
+});
+
+it.each(["", "private information", "{", "<html>private</html>", `${" ".repeat(16384)}{"error":"InvalidToken"}`])(
+  "keeps just the HTTP status for an unreadable or oversized failure (%#)", async body => {
+    vi.stubGlobal("fetch", async () => new Response(body, { status: 403 }));
+    await expect(register(loginRequest(), "sensitive")).rejects.toMatchObject({
+      message: "Kindle registration failed (HTTP 403).",
+    });
+  },
+);
+
+it("does not expose network exception text or credentials", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("https://example.org/?token=sensitive")));
+  await expect(register(loginRequest(), "sensitive")).rejects.toMatchObject({
+    message: "Kindle registration failed. Check your network and Amazon account region.",
+  });
 });
 
 function documentFixture(record: Buffer, length: number, compression = 1) {
