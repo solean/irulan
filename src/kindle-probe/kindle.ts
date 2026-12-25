@@ -42,24 +42,44 @@ export function loginCode(address: string) {
   return codes.length === 1 && codes[0] ? codes[0] : null;
 }
 
-// Never propagate a fetch error, redirected URL or response body into diagnostics.
-async function request(label: string, url: string, init: RequestInit, maxBytes = 8 * 1024 * 1024) {
+async function readBody(response: Response, label: string, maxBytes: number) {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  if (response.body) {
+    for await (const chunk of response.body) {
+      size += chunk.byteLength;
+      if (size > maxBytes) throw new ProbeError(`${label} exceeded the probe size limit.`);
+      chunks.push(Buffer.from(chunk));
+    }
+  }
+  return Buffer.concat(chunks);
+}
+
+// Never propagate a fetch error, redirected URL or raw response body into diagnostics.
+async function request(
+  label: string, url: string, init: RequestInit,
+  { maxBytes = 8 * 1024 * 1024, describeFailure }: {
+    maxBytes?: number;
+    describeFailure?: (json: unknown) => string;
+  } = {},
+) {
   const controller = new AbortController();
   try {
     const response = await fetch(url, {
       ...init, redirect: "error", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
     });
-    if (!response.ok) throw new ProbeError(`${label} failed (HTTP ${response.status}).`);
-    const chunks: Buffer[] = [];
-    let size = 0;
-    if (response.body) {
-      for await (const chunk of response.body) {
-        size += chunk.byteLength;
-        if (size > maxBytes) throw new ProbeError(`${label} exceeded the probe size limit.`);
-        chunks.push(Buffer.from(chunk));
+    if (!response.ok) {
+      let detail = "";
+      if (describeFailure) {
+        try {
+          detail = describeFailure(parseJson(await readBody(response, label, 16 * 1024)));
+        } catch {
+          // A truncated, oversized or non-JSON error must not obscure the HTTP status.
+        }
       }
+      throw new ProbeError(`${label} failed (HTTP ${response.status}).${detail}`);
     }
-    return Buffer.concat(chunks);
+    return await readBody(response, label, maxBytes);
   } catch (error) {
     if (error instanceof ProbeError) throw error;
     throw new ProbeError(`${label} failed. Check your network and Amazon account region.`);
@@ -80,8 +100,60 @@ function readKey(raw: string) {
   catch { return createPrivateKey({ key, format: "der", type: "pkcs1" }); }
 }
 
+// Only the error envelope is eligible for display. Amazon can also return
+// credentials, request echoes and nested debugging data in the same response.
+function registrationDetail(json: unknown, secrets: string[]) {
+  const object = (value: unknown) =>
+    value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const root = object(json);
+  const envelope = object(root.response ?? root);
+  const error = envelope.error ?? envelope.failure;
+  const fields = typeof error === "string" ? envelope : object(error ?? envelope);
+  const code = typeof error === "string" ? error : fields.code ?? fields.errorCode ?? fields.error_code;
+  const message = fields.message ?? fields.error_description ?? fields.errorMessage ?? fields.error_message ??
+    fields.reason ?? envelope.message;
+  const safe = (value: unknown): value is string =>
+    typeof value === "string" && !secrets.some(secret => secret && value.includes(secret));
+
+  // Validate identifiers (InvalidToken, invalid_grant) and sentences against
+  // the same vocabulary. A code-looking value can itself contain a secret.
+  const parts: string[] = [];
+  if (safe(code) && /^[A-Za-z][A-Za-z_]{1,63}$/.test(code) && diagnosticText(code)) {
+    parts.push(code);
+  }
+  if (safe(message) && message.length <= 240 && /^[A-Za-z][A-Za-z ,.!_-]+$/.test(message) &&
+      diagnosticText(message)) {
+    parts.push(message);
+  }
+  if (parts.length) return `\nAmazon returned ${parts.join(" — ")}`;
+  return error || code || message ? "\nAmazon error details withheld for privacy." : "";
+}
+
+const diagnosticWords = new Set(`
+  a access account action active again allow allowed already amazon an and api app application
+  are associated at attempt attempts auth authentication authorization authorize authorized
+  bad be been blocked by can cannot challenge client code could credentials customer data
+  denied dependency deregistered detected device devices disabled do does eligible enabled
+  encountered error exceed exceeded exception exist expired failed failure for forbidden
+  found from grant has have id identifier in incorrect internal invalid is it later limit
+  limited locked login malformed many max maximum mismatch missing no not number of on one
+  operation or parameter parameters permission permitted please provided rate reached reason
+  recognized refresh region register registered registering registration registrations rejected
+  request requested requests required response restricted retry runtime scope serial server
+  service session sign supported temporary temporarily the this throttled throttling time
+  to token too try type unable unauthorized unavailable unknown unsupported used user valid
+  validation value verification verifier version was with you your
+`.trim().split(/\s+/));
+
+function diagnosticText(value: string) {
+  const words = value.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[ ,.!_-]+/);
+  return words.every(word => !word || diagnosticWords.has(word));
+}
+
 // The sole POST is registration, after interactive consent. No cookies are retained.
 export async function register(login: ReturnType<typeof loginRequest>, code: string) {
+  const describeFailure = (json: unknown) =>
+    registrationDetail(json, [code, login.verifier, login.serial, login.clientId]);
   const data = await request("Kindle registration", "https://api.amazon.com/auth/register", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept-Language": "en-US" },
@@ -98,8 +170,13 @@ export async function register(login: ReturnType<typeof loginRequest>, code: str
       },
       requested_extensions: ["device_info"],
     }),
-  });
-  const credentials = parseJson(data)?.response?.success?.tokens?.mac_dms;
+  }, { describeFailure });
+  const body = parseJson(data);
+  const credentials = body?.response?.success?.tokens?.mac_dms;
+  if (!credentials) {
+    const detail = describeFailure(body);
+    if (detail) throw new ProbeError(`Kindle registration failed.${detail}`);
+  }
   try {
     const key = readKey(credentials.device_private_key.trim());
     const token = credentials.adp_token;
@@ -158,7 +235,7 @@ function kindleReader(token: string, key: ReturnType<typeof readKey>) {
         "x-adp-alg": "SHA256withRSA:1.0",
         "x-adp-signature": `${signature}:${date}`,
       },
-    }, limit);
+    }, { maxBytes: limit });
   }
   const documentUrl = (path: string, id: string) =>
     new URL(`${content + path}?type=PDOC&key=${docId.parse(id)}`);
